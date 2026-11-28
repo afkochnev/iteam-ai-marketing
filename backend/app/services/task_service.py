@@ -13,6 +13,7 @@ from app.models.content import ContentItem, ContentStatus, ContentType, ContentV
 from app.models.task import Task, TaskPriority, TaskStatus, TaskType
 from app.repositories.tasks import TaskRepository
 from app.schemas.task import TaskCreate, TaskUpdate
+from app.services.activity_log_service import ActivityLogService
 from app.services.plan_item_smm_service import PlanItemSmmContext, PlanItemSmmService
 
 
@@ -44,7 +45,13 @@ class TaskService:
             raise AppError("TASK_NOT_FOUND", "Задача не найдена.", 404)
         return task
 
-    async def create_task(self, payload: TaskCreate, *, commit: bool = True) -> Task:
+    async def create_task(
+        self,
+        payload: TaskCreate,
+        *,
+        commit: bool = True,
+        requested_by_user_id: UUID | None = None,
+    ) -> Task:
         if payload.task_type is TaskType.ANALYZE_PERFORMANCE:
             raise AppError(
                 "ANALYSIS_PREPARATION_REQUIRED", "Используйте подготовку анализа кампании.", 422
@@ -108,6 +115,30 @@ class TaskService:
         for dependency_id in dependency_ids:
             await self.repository.add_dependency(task.id, dependency_id)
         await self._resolve_status(task)
+        if (
+            requested_by_user_id is not None
+            and plan_context is not None
+            and task.requires_approval
+            and not task.is_internal
+            and task.parent_task_id is None
+            and task.optimization_action_id is None
+            and task.retry_count == 0
+        ):
+            # Only a new, explicit human command authorizes the DB executor.
+            # Keep its validated source and task in the same outer transaction.
+            await ActivityLogService(self.session).record(
+                "USER_POST_COMMAND_REQUESTED",
+                operation_key=f"user-post-command:{task.id}",
+                campaign_id=task.campaign_id,
+                task_id=task.id,
+                user_id=requested_by_user_id,
+                metadata={
+                    "command": "CREATE_SOCIAL_POSTS",
+                    "publication_plan_id": str(plan_context.plan.id),
+                    "publication_plan_item_id": str(plan_context.item.id),
+                    "source_content_version_id": str(plan_context.version.id),
+                },
+            )
         if commit:
             await self.session.commit()
         else:
