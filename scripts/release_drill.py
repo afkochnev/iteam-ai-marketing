@@ -373,30 +373,36 @@ def drill(first_run: int, second_run: int, output: Path, cosign: str) -> dict:
 
 
 def recent_build_pair(cosign: str) -> tuple[int, int]:
-    runs = gh(
-        "actions/workflows/release-images.yml/runs?branch=main&status=success&per_page=30"
-    )
     selected: list[int] = []
     seen: set[str] = set()
     with tempfile.TemporaryDirectory(prefix="iteam-compatible-releases-") as directory:
         root = Path(directory)
-        for run in runs["workflow_runs"]:
-            if (
-                run["status"] != "completed"
-                or run["conclusion"] != "success"
-                or run["head_sha"] in seen
-            ):
-                continue
-            seen.add(run["head_sha"])
-            try:
-                prepare(run["id"], root / f"release-{run['id']}.json", cosign)
-            except ReleaseError as error:
-                if str(error) == "IMAGE_SCHEMA_NOT_COMPATIBLE":
+        page = 1
+        while True:
+            runs = gh(
+                "actions/workflows/release-images.yml/runs"
+                f"?branch=main&status=success&per_page=30&page={page}"
+            )["workflow_runs"]
+            for run in runs:
+                if (
+                    run["status"] != "completed"
+                    or run["conclusion"] != "success"
+                    or run["head_sha"] in seen
+                ):
                     continue
-                raise
-            selected.append(run["id"])
-            if len(selected) == 2:
-                return selected[1], selected[0]
+                seen.add(run["head_sha"])
+                try:
+                    prepare(run["id"], root / f"release-{run['id']}.json", cosign)
+                except ReleaseError as error:
+                    if str(error) == "IMAGE_SCHEMA_NOT_COMPATIBLE":
+                        continue
+                    raise
+                selected.append(run["id"])
+                if len(selected) == 2:
+                    return selected[1], selected[0]
+            if len(runs) < 30:
+                break
+            page += 1
     raise ReleaseError("TWO_SUCCESSFUL_SCHEMA_COMPATIBLE_RELEASES_REQUIRED")
 
 
