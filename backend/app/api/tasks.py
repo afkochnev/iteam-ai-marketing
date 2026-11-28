@@ -65,7 +65,9 @@ async def list_tasks(
 async def create_task(
     payload: TaskCreate, _user: CurrentUser, session: SessionDependency
 ) -> TaskResponse:
-    return task_to_response(await TaskService(session).create_task(payload))
+    return task_to_response(
+        await TaskService(session).create_task(payload, requested_by_user_id=_user.id)
+    )
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
