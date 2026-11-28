@@ -1,4 +1,5 @@
 """Explicit human post commands produce durable, source-bound worker intent."""
+
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -87,10 +88,16 @@ def authenticate(client: AsyncClient, owner: User):
 
 
 async def intent_events(session: AsyncSession, task_id: UUID):
-    return list((await session.scalars(select(ActivityLog).where(
-        ActivityLog.task_id == task_id,
-        ActivityLog.event_type == "USER_POST_COMMAND_REQUESTED",
-    ))).all())
+    return list(
+        (
+            await session.scalars(
+                select(ActivityLog).where(
+                    ActivityLog.task_id == task_id,
+                    ActivityLog.event_type == "USER_POST_COMMAND_REQUESTED",
+                )
+            )
+        ).all()
+    )
 
 
 async def test_task_api_records_authenticated_source_bound_intent(client, db_session):
@@ -122,17 +129,28 @@ async def test_unauthenticated_post_command_cannot_create_task_or_intent(client,
     fixture = await handoff_fixture(db_session)
     response = await client.post("/api/v1/tasks", json=fixture.payload)
     assert response.status_code == 401
-    assert await db_session.scalar(select(func.count()).select_from(Task).where(
-        Task.title == fixture.payload["title"],
-    )) == 0
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(Task)
+            .where(
+                Task.title == fixture.payload["title"],
+            )
+        )
+        == 0
+    )
 
 
 async def test_post_without_approval_requirement_has_no_worker_intent(client, db_session):
     fixture = await handoff_fixture(db_session)
     authenticate(client, fixture.owner)
-    response = await client.post("/api/v1/tasks", json={
-        **fixture.payload, "requires_approval": False,
-    })
+    response = await client.post(
+        "/api/v1/tasks",
+        json={
+            **fixture.payload,
+            "requires_approval": False,
+        },
+    )
     assert response.status_code == 201
     assert await intent_events(db_session, UUID(response.json()["id"])) == []
 
@@ -161,21 +179,38 @@ async def test_repeated_human_command_preserves_one_original_intent(client, db_s
 async def test_invalid_source_command_produces_no_task_or_intent(client, db_session):
     fixture = await handoff_fixture(db_session)
     authenticate(client, fixture.owner)
-    response = await client.post("/api/v1/tasks", json={
-        **fixture.payload,
-        "input_data": {
-            **fixture.payload["input_data"],
-            "source_content_version_id": str(uuid4()),
+    response = await client.post(
+        "/api/v1/tasks",
+        json={
+            **fixture.payload,
+            "input_data": {
+                **fixture.payload["input_data"],
+                "source_content_version_id": str(uuid4()),
+            },
         },
-    })
+    )
     assert response.status_code == 409
-    assert await db_session.scalar(select(func.count()).select_from(Task).where(
-        Task.title == fixture.payload["title"],
-    )) == 0
-    assert await db_session.scalar(select(func.count()).select_from(ActivityLog).where(
-        ActivityLog.campaign_id == fixture.campaign.id,
-        ActivityLog.event_type == "USER_POST_COMMAND_REQUESTED",
-    )) == 0
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(Task)
+            .where(
+                Task.title == fixture.payload["title"],
+            )
+        )
+        == 0
+    )
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(ActivityLog)
+            .where(
+                ActivityLog.campaign_id == fixture.campaign.id,
+                ActivityLog.event_type == "USER_POST_COMMAND_REQUESTED",
+            )
+        )
+        == 0
+    )
 
 
 async def test_audit_failure_does_not_commit_an_orphan_task(db_session, monkeypatch):
@@ -191,13 +226,27 @@ async def test_audit_failure_does_not_commit_an_orphan_task(db_session, monkeypa
             requested_by_user_id=fixture.owner.id,
         )
     async with async_session_factory() as observer:
-        assert await observer.scalar(select(func.count()).select_from(Task).where(
-            Task.title == fixture.payload["title"],
-        )) == 0
+        assert (
+            await observer.scalar(
+                select(func.count())
+                .select_from(Task)
+                .where(
+                    Task.title == fixture.payload["title"],
+                )
+            )
+            == 0
+        )
     await db_session.rollback()
-    assert await db_session.scalar(select(func.count()).select_from(Task).where(
-        Task.title == fixture.payload["title"],
-    )) == 0
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(Task)
+            .where(
+                Task.title == fixture.payload["title"],
+            )
+        )
+        == 0
+    )
 
 
 async def test_caller_rollback_removes_new_task_and_intent_together(db_session):
@@ -217,26 +266,25 @@ async def test_caller_rollback_removes_new_task_and_intent_together(db_session):
 
 
 @pytest.mark.parametrize("guard", ["is_internal", "retry_count", "parent_task_id"])
-async def test_non_root_or_retry_task_cannot_gain_user_post_intent(
-    db_session, monkeypatch, guard
-):
+async def test_non_root_or_retry_task_cannot_gain_user_post_intent(db_session, monkeypatch, guard):
     fixture = await handoff_fixture(db_session)
     service = TaskService(db_session)
     original = service.repository.create
-    parent_id = await db_session.scalar(select(Task.id).where(
-        Task.campaign_id == fixture.campaign.id,
-    ))
+    parent_id = await db_session.scalar(
+        select(Task.id).where(
+            Task.campaign_id == fixture.campaign.id,
+        )
+    )
 
     async def guarded_create(values):
         task = await original(values)
-        value = True if guard == 'is_internal' else 1 if guard == 'retry_count' else parent_id
+        value = True if guard == "is_internal" else 1 if guard == "retry_count" else parent_id
         setattr(task, guard, value)
         return task
 
     monkeypatch.setattr(service.repository, "create", guarded_create)
     task = await service.create_task(
-        TaskCreate.model_validate(fixture.payload), requested_by_user_id=fixture.owner.id,
+        TaskCreate.model_validate(fixture.payload),
+        requested_by_user_id=fixture.owner.id,
     )
     assert await intent_events(db_session, task.id) == []
-
-
