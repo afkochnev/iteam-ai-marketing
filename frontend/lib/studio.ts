@@ -159,6 +159,7 @@ export interface StudioWordPressRevisionsState {
 }
 
 export interface StudioWordPressStatus {
+  target_mode?: "staging" | "production" | null;
   target_url: string | null;
   target_author_id: string | null;
   target_changed: boolean;

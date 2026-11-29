@@ -73,7 +73,7 @@ class StudioWordPressRevisionService(StudioWordPressService):
     ) -> WordPressRevisionsView:
         target = configured_wordpress_target()
         if target is None:
-            raise AppError("WORDPRESS_DISABLED", "Тестовый WordPress не подключён.", 404)
+            raise AppError("WORDPRESS_DISABLED", "Публикация WordPress не подключена.", 404)
         delivery, original = await self._published_delivery(
             user_id, campaign_id, version_id, target, lock=False
         )

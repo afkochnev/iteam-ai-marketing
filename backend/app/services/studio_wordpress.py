@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -44,7 +45,11 @@ class WordPressOperationView(BaseModel):
     reconciliation_failure_code: str | None
 
 
+WordPressTargetMode = Literal["staging", "production"]
+
+
 class WordPressDeliveryView(BaseModel):
+    target_mode: WordPressTargetMode | None = None
     target_url: str | None = None
     target_author_id: str | None = None
     target_changed: bool = False
@@ -52,15 +57,23 @@ class WordPressDeliveryView(BaseModel):
     operations: list[WordPressOperationView] = Field(default_factory=list)
 
 
-def wordpress_staging_enabled() -> bool:
-    return settings.app_env.lower() in {"development", "test"}
+def wordpress_target_mode() -> WordPressTargetMode | None:
+    environment = settings.app_env.lower()
+    if environment in {"development", "test"}:
+        return "staging"
+    if environment in {"production", "prod"} and settings.studio_wordpress_production_enabled:
+        return "production"
+    return None
 
 
 def configured_wordpress_target() -> WordPressTarget | None:
-    if not wordpress_staging_enabled():
+    mode = wordpress_target_mode()
+    if mode is None:
         return None
     return WordPressTarget.from_config(
-        settings.studio_wordpress_url, settings.studio_wordpress_author_id
+        settings.studio_wordpress_url,
+        settings.studio_wordpress_author_id,
+        require_https=mode == "production",
     )
 
 
@@ -271,6 +284,7 @@ class StudioWordPressService:
         ):
             draft_preview_url = f"{target.url}/?p={draft.remote_id}&preview=true"
         return WordPressDeliveryView(
+            target_mode=wordpress_target_mode(),
             target_url=target.url,
             target_author_id=str(target.author_id),
             target_changed=target_changed,

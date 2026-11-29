@@ -23,8 +23,10 @@ class WordPressTarget:
     author_id: int
 
     @classmethod
-    def from_config(cls, url: str | None, author_id: int | None) -> Self | None:
-        if not url or not author_id:
+    def from_config(
+        cls, url: str | None, author_id: int | None, *, require_https: bool = False
+    ) -> Self | None:
+        if not url or type(author_id) is not int or not 0 < author_id <= 2**63 - 1:
             return None
         try:
             parsed = httpx.URL(url)
@@ -33,7 +35,9 @@ class WordPressTarget:
         if not parsed.host or parsed.userinfo or parsed.query or parsed.fragment:
             return None
         if parsed.scheme != "https" and not (
-            parsed.scheme == "http" and parsed.host in {"localhost", "127.0.0.1", "::1"}
+            not require_https
+            and parsed.scheme == "http"
+            and parsed.host in {"localhost", "127.0.0.1", "::1"}
         ):
             return None
         normalized = str(parsed).rstrip("/")
@@ -89,7 +93,7 @@ def _positive_id(value: object) -> int:
 
 
 class WordPressStudioClient:
-    """Calls only the configured staging WordPress REST API."""
+    """Calls only the configured WordPress REST API."""
 
     def __init__(
         self,

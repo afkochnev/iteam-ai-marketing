@@ -1,0 +1,49 @@
+services:
+  studio_wordpress_worker:
+    image: ${STUDIO_WORDPRESS_WORKER_IMAGE:?Set the signed backend image by digest}
+    restart: "on-failure:5"
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 1
+    environment:
+      APP_ENV: production
+      RUNTIME_ADMISSION_MODE: ${STUDIO_WORDPRESS_RUNTIME_ADMISSION_MODE:-passive}
+      STUDIO_WORDPRESS_PRODUCTION_ENABLED: ${STUDIO_WORDPRESS_PRODUCTION_ENABLED:-false}
+      STUDIO_WORDPRESS_URL: ${STUDIO_WORDPRESS_URL:?Set the approved HTTPS site}
+      STUDIO_WORDPRESS_AUTHOR_ID: ${STUDIO_WORDPRESS_AUTHOR_ID:?Set the approved author ID}
+      DATABASE_URL: ${STUDIO_WORDPRESS_DATABASE_URL:?Set the worker database URL}
+      CREATIVE_MEDIA_ROOT: /var/lib/iteam/creative-media
+      STUDIO_WORDPRESS_CREDENTIALS_FILE: /run/secrets/studio_wordpress_credentials
+    command: ["python", "-m", "app.workers.studio_wordpress_worker"]
+    volumes:
+      - type: volume
+        source: creative_media
+        target: /var/lib/iteam/creative-media
+        read_only: true
+    tmpfs:
+      - "/tmp:rw,uid=10001,gid=10001,mode=0700,size=32m"
+    secrets:
+      - studio_wordpress_credentials
+    networks:
+      runtime: {}
+      wordpress_outbound:
+        gw_priority: 1
+
+networks:
+  runtime:
+    external: true
+    name: ${STUDIO_WORDPRESS_CORE_NETWORK:?Set the existing core network name}
+  wordpress_outbound:
+    driver: bridge
+
+volumes:
+  creative_media:
+    external: true
+    name: ${STUDIO_WORDPRESS_MEDIA_VOLUME:?Set the existing shared creative-media volume name}
+
+secrets:
+  studio_wordpress_credentials:
+    file: ${STUDIO_WORDPRESS_CREDENTIALS_HOST_FILE:?Set the path to the dedicated WordPress credentials file}

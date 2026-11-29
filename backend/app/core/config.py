@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     openai_agents_disable_tracing: bool = True
     creative_media_root: Path | None = None
     studio_website_sandbox_enabled: bool = False
+    studio_wordpress_production_enabled: bool = False
     studio_wordpress_url: str | None = None
     studio_wordpress_author_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
     creative_image_model: str | None = None
