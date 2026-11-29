@@ -7,14 +7,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
-from sqlalchemy import and_, or_, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import aliased
+from app.core.runtime_admission import require_active_runtime
 
-from app.core.database import async_session_factory
-from app.core.errors import AppError
-from app.integrations.studio_wordpress import (
+# The CLI must refuse passive admission before importing business dependencies.
+if __name__ == "__main__":
+    require_active_runtime()
+
+import httpx  # noqa: E402
+from sqlalchemy import and_, or_, select, update  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker  # noqa: E402
+from sqlalchemy.orm import aliased  # noqa: E402
+
+from app.core.database import async_session_factory  # noqa: E402
+from app.core.errors import AppError  # noqa: E402
+from app.integrations.studio_wordpress import (  # noqa: E402
     WordPressArticle,
     WordPressError,
     WordPressImage,
@@ -22,27 +28,27 @@ from app.integrations.studio_wordpress import (
     WordPressStudioClient,
     WordPressTarget,
 )
-from app.models.studio_wordpress import (
+from app.models.studio_wordpress import (  # noqa: E402
     StudioWordPressDelivery,
     StudioWordPressOperation,
     WordPressAction,
     WordPressState,
 )
-from app.schemas.content_asset import CreativeMediaObject
-from app.services.campaign_studio_service import CampaignStudioService
-from app.services.studio_website_package import (
+from app.schemas.content_asset import CreativeMediaObject  # noqa: E402
+from app.services.campaign_studio_service import CampaignStudioService  # noqa: E402
+from app.services.studio_website_package import (  # noqa: E402
     read_approved_website_article,
     read_website_illustration,
     website_image_bytes,
 )
-from app.services.studio_wordpress import configured_wordpress_target
-from app.workers.studio_wordpress_execution import (
+from app.services.studio_wordpress import configured_wordpress_target  # noqa: E402
+from app.workers.studio_wordpress_execution import (  # noqa: E402
     LEASE_DURATION,
     OPERATION_TIMEOUT,
     Claim,
     render_article,
 )
-from app.workers.studio_wordpress_revision_worker import run_next_wordpress_revision
+from app.workers.studio_wordpress_revision_worker import run_next_wordpress_revision  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -275,9 +281,10 @@ def _credentials() -> tuple[str, str]:
 
 
 async def _main() -> None:
+    require_active_runtime()
     target = configured_wordpress_target()
     if target is None:
-        raise SystemExit("Configure a staging WordPress target in development or test.")
+        raise SystemExit("WordPress publishing is disabled or the target is not configured.")
     username, password = _credentials()
     async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         adapter = WordPressStudioClient(client, target, username, password)

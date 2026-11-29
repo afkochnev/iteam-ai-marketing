@@ -48,6 +48,7 @@ from app.models.studio_wordpress import StudioWordPressDelivery, StudioWordPress
 from app.models.user import User, UserRole
 from app.models.workspace import DEFAULT_WORKSPACE_ID, Workspace, WorkspaceMembership, WorkspaceRole
 from app.services.creative_generation_service import CreativeGenerationService
+from app.services.studio_wordpress import configured_wordpress_target
 from app.workers import creative_generation_tasks, studio_wordpress_worker
 from app.workers.studio_wordpress_worker import run_next_wordpress_operation
 
@@ -872,15 +873,19 @@ async def test_wordpress_0039_upgrade_preserves_existing_publication(
     assert await original_rows() == expected
 
 
+@pytest.mark.parametrize("production", [False, True], ids=["staging", "production"])
 @pytest.mark.parametrize("schedule_publication", [False, True], ids=["immediate", "scheduled"])
-async def test_staging_wordpress_reconciles_lost_responses_without_repeating_writes(
+async def test_wordpress_reconciles_lost_responses_without_repeating_writes(
     schedule_publication: bool,
+    production: bool,
     studio_client: AsyncClient,
     db_session: AsyncSession,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     origin = "https://wordpress.example.test/staging"
+    monkeypatch.setattr(settings, "app_env", "production" if production else "test")
+    monkeypatch.setattr(settings, "studio_wordpress_production_enabled", production)
     monkeypatch.setattr(settings, "studio_wordpress_url", origin)
     monkeypatch.setattr(settings, "studio_wordpress_author_id", 7)
     monkeypatch.setattr(settings, "creative_media_root", tmp_path)
@@ -896,6 +901,10 @@ async def test_staging_wordpress_reconciles_lost_responses_without_repeating_wri
     assert (await studio_client.post(f"{route}/draft", json=confirmation)).status_code == 403
     assert (await studio_client.get(route)).status_code == 403
     authenticate(studio_client, editor)
+    status = await studio_client.get(route)
+    assert status.status_code == 200, status.text
+    assert status.json()["target_mode"] == ("production" if production else "staging")
+    assert status.json()["target_url"] == origin
     assert (
         await studio_client.post(
             f"{route}/draft",
@@ -1140,9 +1149,54 @@ async def test_staging_wordpress_reconciles_lost_responses_without_repeating_wri
         "/posts/41",
     ]
     monkeypatch.setattr(settings, "app_env", "production")
-    assert (await studio_client.get(route)).json()["target_url"] is None
+    monkeypatch.setattr(settings, "studio_wordpress_production_enabled", False)
+    status = await studio_client.get(route)
+    assert status.json()["target_mode"] is None
+    assert status.json()["target_url"] is None
     assert (await studio_client.post(f"{route}/draft", json=confirmation)).status_code == 404
 
+
+@pytest.mark.parametrize(
+    ("app_env", "enabled", "url", "author_id", "expected_url"),
+    [
+        ("production", False, "https://wordpress.example.test", 7, None),
+        (
+            "production",
+            True,
+            "https://wordpress.example.test/",
+            7,
+            "https://wordpress.example.test",
+        ),
+        ("prod", True, "https://wordpress.example.test/", 7, "https://wordpress.example.test"),
+        ("production", True, "http://localhost:8000", 7, None),
+        ("production", True, "https://user@wordpress.example.test", 7, None),
+        ("production", True, "https://wordpress.example.test?query=1", 7, None),
+        ("production", True, "https://wordpress.example.test", None, None),
+        ("production", True, "https://wordpress.example.test", -1, None),
+        ("production", True, "https://wordpress.example.test", 2**63, None),
+        ("test", False, "http://localhost:8000/", 7, "http://localhost:8000"),
+        ("development", False, "http://localhost:8000/", 7, "http://localhost:8000"),
+        ("maintenance", True, "https://wordpress.example.test", 7, None),
+    ],
+)
+def test_wordpress_target_requires_production_opt_in_and_https(
+    monkeypatch: pytest.MonkeyPatch,
+    app_env: str,
+    enabled: bool,
+    url: str,
+    author_id: int | None,
+    expected_url: str | None,
+) -> None:
+    monkeypatch.setattr(settings, "app_env", app_env)
+    monkeypatch.setattr(settings, "studio_wordpress_production_enabled", enabled)
+    monkeypatch.setattr(settings, "studio_wordpress_url", url)
+    monkeypatch.setattr(settings, "studio_wordpress_author_id", author_id)
+    target = configured_wordpress_target()
+    assert target == (
+        WordPressTarget(expected_url, author_id)
+        if expected_url is not None and author_id is not None
+        else None
+    )
 
 async def test_wordpress_performance_keeps_site_scoped_identity_across_configuration_changes(
     studio_client: AsyncClient,
@@ -1210,7 +1264,7 @@ async def test_wordpress_performance_keeps_site_scoped_identity_across_configura
     monkeypatch.setattr(settings, "app_env", "production")
     disabled = await studio_client.get(metrics_path)
     assert disabled.status_code == 200, disabled.text
-    assert disabled.json()["placements"] == []
+    assert disabled.json()["placements"] == pages
 
 
 @pytest.mark.skipif(

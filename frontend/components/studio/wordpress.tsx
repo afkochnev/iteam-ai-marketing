@@ -152,9 +152,12 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
       onRetry={refreshStatus} retryLabel={REFRESH_STATUS} /> : null;
   }
 
+  const production = status.target_mode === "production";
+  const targetLabel = production ? "Рабочий WordPress" : "Тестовый WordPress";
+
   return (
-    <section className="section-block" aria-label="Тестовый WordPress">
-      <h4>Тестовый WordPress</h4>
+    <section className="section-block" aria-label={targetLabel}>
+      <h4>{targetLabel}</h4>
       <p>{status.target_url}</p>
       <p>ID автора WordPress <code>{status.target_author_id}</code></p>
       {status.target_changed && <p role="status">Учётная запись WordPress изменилась.</p>}
@@ -214,8 +217,9 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
       )}
       {draft?.status === "succeeded" && !publication && (
         <div className="stack">
-          <button type="button" disabled={commandsDisabled}
-            onClick={() => void act("publish")}>Подтвердить публикацию в WordPress</button>
+          <button type="button" disabled={commandsDisabled} onClick={() => void act("publish")}>
+            {production ? "Подтвердить публикацию на рабочем сайте WordPress" : "Подтвердить публикацию в WordPress"}
+          </button>
           <div className="stack">
             <label htmlFor={scheduleInputId}>Дата и время публикации</label>
             <input id={scheduleInputId} type="datetime-local" value={schedule}
@@ -238,7 +242,7 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
                   void act("publish", false, chosenSchedule.toISOString());
                 }
               }}>
-              Запланировать публикацию в WordPress
+              {production ? "Запланировать публикацию на рабочем сайте WordPress" : "Запланировать публикацию в WordPress"}
             </button>
           </div>
         </div>

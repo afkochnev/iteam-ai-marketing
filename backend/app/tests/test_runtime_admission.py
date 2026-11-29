@@ -137,6 +137,25 @@ class RuntimeAdmissionTests(unittest.TestCase):
                     mode=mode,
                 )
 
+    def test_wordpress_worker_refuses_passive_cli_before_business_imports(self) -> None:
+        self.run_code(
+            """
+            import runpy
+            import sys
+            from app.core.runtime_admission import RuntimeAdmissionError
+
+            try:
+                runpy.run_module('app.workers.studio_wordpress_worker', run_name='__main__')
+            except RuntimeAdmissionError as error:
+                assert error.code == 'RUNTIME_PASSIVE'
+            else:
+                raise AssertionError('passive WordPress worker admitted')
+            assert 'app.core.database' not in sys.modules
+            assert 'app.integrations.studio_wordpress' not in sys.modules
+            assert 'app.services.studio_wordpress' not in sys.modules
+            """,
+        )
+
     def test_passive_http_has_exact_allowlist_and_no_business_imports(self) -> None:
         self.run_code(
             """

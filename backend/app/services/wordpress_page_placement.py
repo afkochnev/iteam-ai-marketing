@@ -16,7 +16,6 @@ from app.models.studio_wordpress import (
 from app.models.workspace import DEFAULT_WORKSPACE_ID
 from app.schemas.publication import CampaignWordPressPerformanceResponse, WordPressPagePlacement
 from app.services.campaign_studio_service import CampaignStudioService
-from app.services.studio_wordpress import wordpress_staging_enabled
 
 
 class WordPressPagePlacementService:
@@ -25,8 +24,6 @@ class WordPressPagePlacementService:
 
     async def read(self, user_id: UUID, campaign_id: UUID) -> CampaignWordPressPerformanceResponse:
         await CampaignStudioService(self.session).require_campaign_access(user_id, campaign_id)
-        if not wordpress_staging_enabled():
-            return CampaignWordPressPerformanceResponse()
 
         delivery = StudioWordPressDelivery
         publish = StudioWordPressOperation

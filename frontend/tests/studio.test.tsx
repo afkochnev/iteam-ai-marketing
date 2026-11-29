@@ -211,6 +211,32 @@ describe("campaign content studio", () => {
     ]);
   });
 
+  it("identifies the production target when confirming an approved article for publication", async () => {
+    const approved = storeVersion(article({ approval }));
+    const target = { target_url: "https://wordpress.example.test", target_author_id: "7" };
+    const base = { ...target, target_mode: "production", target_changed: false };
+    const draft = {
+      action: "draft", status: "succeeded", remote_id: "41", remote_url: null, failure_code: null,
+      reconciliation_pending: false, reconciliation_finished_at: null,
+    };
+    const publication = { ...draft, action: "publish", status: "queued", remote_id: null };
+    api.wordpressStatus.mockResolvedValue({ ...base, operations: [draft] });
+    api.wordpressCommand.mockResolvedValueOnce({ ...base, operations: [draft, publication] });
+
+    render(<StudioWorkspace campaignId={campaignId} />);
+    fireEvent.click(await library().findByRole("button", { name: approved.payload.title }));
+    const wordpress = within(await screen.findByRole("region", { name: "Рабочий WordPress" }));
+    expect(wordpress.getByText(target.target_url)).toBeInTheDocument();
+    expect(wordpress.getByText(target.target_author_id, { selector: "code" })).toBeInTheDocument();
+    expect(wordpress.getByRole("button", { name: "Запланировать публикацию на рабочем сайте WordPress" })).toBeDisabled();
+    expect(screen.queryByRole("region", { name: "Тестовый WordPress" })).not.toBeInTheDocument();
+    expect(api.wordpressCommand).not.toHaveBeenCalled();
+
+    fireEvent.click(wordpress.getByRole("button", { name: "Подтвердить публикацию на рабочем сайте WordPress" }));
+    expect(await wordpress.findByText("Публикация — В очереди")).toBeInTheDocument();
+    expect(api.wordpressCommand).toHaveBeenCalledExactlyOnceWith(campaignId, approved.id, "publish", target, false);
+  });
+
   it("submits one timed publication and waits until it is due before polling", async () => {
     const approved = storeVersion(article({ approval }));
     const target = { target_url: "https://wordpress.example.test/staging", target_author_id: "7" };
