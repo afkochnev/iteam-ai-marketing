@@ -1198,6 +1198,7 @@ def test_wordpress_target_requires_production_opt_in_and_https(
         else None
     )
 
+
 async def test_wordpress_performance_keeps_site_scoped_identity_across_configuration_changes(
     studio_client: AsyncClient,
     db_session: AsyncSession,
