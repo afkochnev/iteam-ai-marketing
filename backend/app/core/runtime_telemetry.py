@@ -10,16 +10,29 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+LEGACY_METRICS_QUEUE = "metrics"
+PROVIDER_METRICS_QUEUE = "provider_metrics"
+MARKETING_EXPERIMENTS_QUEUE = "marketing_experiments"
+
 QUEUES = (
     "ai",
     "ai_control",
     "ai_live_test",
     "publication",
     "publication_control",
-    "metrics",
+    LEGACY_METRICS_QUEUE,
+    PROVIDER_METRICS_QUEUE,
+    MARKETING_EXPERIMENTS_QUEUE,
     "unrouted",
 )
-WORKER_ROLES = ("ai", "ai_control", "publication", "publication_control", "metrics")
+WORKER_ROLES = (
+    "ai",
+    "ai_control",
+    "publication",
+    "publication_control",
+    "metrics",
+    "marketing_experiments",
+)
 SCHEDULER_ROLES = ("ai", "publication")
 HEARTBEAT_INTERVAL_SECONDS = 15
 STALE_SECONDS = 60

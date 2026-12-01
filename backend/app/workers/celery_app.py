@@ -9,6 +9,12 @@ from celery import Celery  # noqa: E402
 from kombu import Queue  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
+from app.core.runtime_telemetry import (  # noqa: E402
+    LEGACY_METRICS_QUEUE,
+    MARKETING_EXPERIMENTS_QUEUE,
+    PROVIDER_METRICS_QUEUE,
+    QUEUES,
+)
 from app.workers.runtime_heartbeat import register_runtime_heartbeat  # noqa: E402
 from app.workers.scheduler_config import build_beat_schedule  # noqa: E402
 
@@ -36,17 +42,10 @@ celery_app.conf.update(
     task_default_queue="unrouted",
     task_default_exchange="unrouted",
     task_default_routing_key="unrouted",
+    task_create_missing_queues=False,
+    # Keep observing the historical queue without subscribing new workers to it by default.
     task_queues=tuple(
-        Queue(name, routing_key=name)
-        for name in (
-            "ai",
-            "ai_control",
-            "ai_live_test",
-            "publication",
-            "publication_control",
-            "metrics",
-            "unrouted",
-        )
+        Queue(name, routing_key=name) for name in QUEUES if name != LEGACY_METRICS_QUEUE
     ),
     task_routes={
         "execute_agent_run": {"queue": "ai"},
@@ -62,9 +61,9 @@ celery_app.conf.update(
         "publish_vk_publication": {"queue": "publication"},
         "dispatch_due_publications": {"queue": "publication_control"},
         "recover_stuck_publications": {"queue": "publication_control"},
-        "sync_publication_metrics": {"queue": "metrics"},
-        "advance_marketing_experiments": {"queue": "metrics"},
-        "sync_recent_publication_metrics": {"queue": "metrics"},
+        "sync_publication_metrics": {"queue": PROVIDER_METRICS_QUEUE},
+        "advance_marketing_experiments": {"queue": MARKETING_EXPERIMENTS_QUEUE},
+        "sync_recent_publication_metrics": {"queue": PROVIDER_METRICS_QUEUE},
     },
     task_track_started=True,
     timezone="UTC",

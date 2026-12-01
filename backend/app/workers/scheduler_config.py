@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.core.config import Settings
+from app.core.runtime_telemetry import MARKETING_EXPERIMENTS_QUEUE, PROVIDER_METRICS_QUEUE
 
 
 def build_beat_schedule(role: str | None, config: Settings) -> dict[str, Any]:
@@ -31,7 +32,7 @@ def build_beat_schedule(role: str | None, config: Settings) -> dict[str, Any]:
             },
         }
     if role == "publication":
-        return {
+        schedule: dict[str, Any] = {
             "dispatch-due-publications": {
                 "task": "dispatch_due_publications",
                 "schedule": config.task_dispatch_interval_seconds,
@@ -45,12 +46,14 @@ def build_beat_schedule(role: str | None, config: Settings) -> dict[str, Any]:
             "advance-marketing-experiments": {
                 "task": "advance_marketing_experiments",
                 "schedule": config.metrics_sync_interval_seconds,
-                "options": {"queue": "metrics"},
-            },
-            "sync-recent-publication-metrics": {
-                "task": "sync_recent_publication_metrics",
-                "schedule": config.metrics_sync_interval_seconds,
-                "options": {"queue": "metrics"},
+                "options": {"queue": MARKETING_EXPERIMENTS_QUEUE},
             },
         }
+        if config.metrics_sync_enabled:
+            schedule["sync-recent-publication-metrics"] = {
+                "task": "sync_recent_publication_metrics",
+                "schedule": config.metrics_sync_interval_seconds,
+                "options": {"queue": PROVIDER_METRICS_QUEUE},
+            }
+        return schedule
     raise RuntimeError("SCHEDULER_ROLE is invalid")

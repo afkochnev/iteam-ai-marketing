@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, status
 from app.api.dependencies import CurrentUser, SessionDependency
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.runtime_telemetry import PROVIDER_METRICS_QUEUE
 from app.models.publication import Publication, PublicationStatus
 from app.schemas.publication import (
     PublicationCalendarItem,
@@ -516,7 +517,7 @@ async def sync_publication_metrics(
         )
     from app.workers.metrics_worker import sync_publication_metrics as task
 
-    task.apply_async(args=[str(publication_id)], queue="metrics")
+    task.apply_async(args=[str(publication_id)], queue=PROVIDER_METRICS_QUEUE)
     return PublicationMetricsResponse.model_validate(
         await MetricsService(session).publication_metrics(publication_id)
     )

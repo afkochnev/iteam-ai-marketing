@@ -230,7 +230,10 @@ async def test_invalid_external_id_never_network(metrics_config, provider, exter
         await provider().get_metrics(external_id=external_id)
 
 
-@pytest.mark.parametrize("role", [None, "ai", "ai_control", "publication", "publication_control"])
+@pytest.mark.parametrize(
+    "role",
+    [None, "ai", "ai_control", "publication", "publication_control", "marketing_experiments"],
+)
 async def test_provider_cannot_execute_outside_metrics_worker(metrics_config, monkeypatch, role):
     monkeypatch.setattr(settings, "worker_role", role)
     with pytest.raises(metrics.MetricsProviderError) as error:
@@ -238,7 +241,10 @@ async def test_provider_cannot_execute_outside_metrics_worker(metrics_config, mo
     assert error.value.code == "METRICS_ROLE_FORBIDDEN"
 
 
-@pytest.mark.parametrize("role", [None, "ai", "ai_control", "publication", "publication_control"])
+@pytest.mark.parametrize(
+    "role",
+    [None, "ai", "ai_control", "publication", "publication_control", "marketing_experiments"],
+)
 @pytest.mark.parametrize(
     "field,value",
     [

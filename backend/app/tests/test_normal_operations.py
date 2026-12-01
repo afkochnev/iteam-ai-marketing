@@ -195,6 +195,7 @@ def test_all_operational_services_restart(compose_config):
         "publication_control_worker",
         "publication_scheduler",
         "metrics_worker",
+        "marketing_experiments_worker",
     ]:
         assert compose_config["services"][name]["restart"] == "unless-stopped"
 
@@ -228,6 +229,7 @@ def test_runtime_script_matrix(tmp_path):
         "publication_control_worker",
         "publication_scheduler",
         "metrics_worker",
+        "marketing_experiments_worker",
     }
     capture.write_text("")
     subprocess.run(
@@ -236,8 +238,8 @@ def test_runtime_script_matrix(tmp_path):
     calls = capture.read_text().splitlines()
     assert (
         "stop ai_worker ai_control_worker ai_scheduler "
-        "publication_worker publication_control_worker publication_scheduler metrics_worker"
-        in calls[0]
+        "publication_worker publication_control_worker publication_scheduler metrics_worker "
+        "marketing_experiments_worker" in calls[0]
     )
     assert calls[1] == "compose up -d --no-build postgres redis backend frontend"
     capture.write_text("")

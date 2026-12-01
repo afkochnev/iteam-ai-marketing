@@ -166,12 +166,18 @@ class Settings(BaseSettings):
             "publication",
             "publication_control",
             "metrics",
+            "marketing_experiments",
         }:
             raise RuntimeError("WORKER_ROLE is invalid")
         if self.worker_role in {"ai", "ai_control"}:
             self._validate_ai_publication_capabilities("AI worker")
             return
         if self.worker_role == "metrics":
+            return
+        if self.worker_role == "marketing_experiments":
+            self._validate_ai_publication_capabilities("Marketing experiments worker")
+            if self.openai_api_key or self.openai_vector_store_id:
+                raise RuntimeError("Marketing experiments worker OpenAI capability is forbidden")
             return
         if self.worker_role == "publication" and self.vk_publishing_enabled:
             required: list[str] = []

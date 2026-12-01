@@ -47,11 +47,11 @@ Heartbeat не проверяет credentials, внешний канал, зав
 
 | Тип | Роли |
 | --- | --- |
-| Worker | `ai`, `ai_control`, `publication`, `publication_control`, `metrics` |
+| Worker | `ai`, `ai_control`, `publication`, `publication_control`, `metrics`, `marketing_experiments` |
 | Scheduler | `ai`, `publication` |
 
 Allowlist очередей: `ai`, `ai_control`, `ai_live_test`, `publication`,
-`publication_control`, `metrics`, `unrouted`. Роль `ai` сама по себе не
+`publication_control`, `metrics`, `provider_metrics`, `marketing_experiments` и `unrouted`. Очередь `metrics` доступна для наблюдения за накопленными сообщениями. Роль `ai` сама по себе не
 подтверждает потребление обычной очереди `ai`: изолированный worker может
 читать только `ai_live_test`. Поэтому сигнал содержит реальные очереди
 consumer, а не предполагаемую связь роли с очередью. Scheduler не объявляется
