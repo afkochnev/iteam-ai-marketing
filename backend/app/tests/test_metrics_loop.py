@@ -46,7 +46,7 @@ async def test_provider_sync_to_normal_automatic_discovery(db_session, monkeypat
     monkeypatch.setattr(metrics_worker.sync_publication_metrics, "apply_async", enqueue)
     await metrics_worker._sync_recent()
     assert enqueue.call_count == 1
-    assert enqueue.call_args.kwargs == {"args": [str(publication.id)], "queue": "metrics"}
+    assert enqueue.call_args.kwargs == {"args": [str(publication.id)], "queue": "provider_metrics"}
     await metrics_worker._sync_one(publication.id)
     first = await db_session.scalar(select(PublicationMetricsSnapshot))
     assert first.views == 4 and first.likes is None
@@ -249,7 +249,7 @@ async def test_padded_telegram_target_queues_only_the_configured_chat(
     enqueue = Mock()
     monkeypatch.setattr(metrics_worker.sync_publication_metrics, "apply_async", enqueue)
     await metrics_worker._sync_recent()
-    enqueue.assert_called_once_with(args=[str(publication.id)], queue="metrics")
+    enqueue.assert_called_once_with(args=[str(publication.id)], queue="provider_metrics")
     for row in wrong_rows:
         with pytest.raises(AppError) as rejected:
             await MetricsService(db_session).sync(row.id)

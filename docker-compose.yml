@@ -145,7 +145,7 @@ services:
 
   metrics_worker:
     <<: *worker
-    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=metrics
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=provider_metrics
     profiles: [publishing]
     environment:
       WORKER_ROLE: metrics
@@ -159,6 +159,26 @@ services:
       SCHEDULER_ROLE: ""
       OPENAI_API_KEY: ""
 
+
+  marketing_experiments_worker:
+    <<: *worker
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=marketing_experiments
+    profiles: [publishing]
+    environment:
+      <<: *no-metrics-environment
+      WORKER_ROLE: marketing_experiments
+      SCHEDULER_ROLE: ""
+      METRICS_SYNC_ENABLED: "false"
+      OPENAI_API_KEY: ""
+      OPENAI_VECTOR_STORE_ID: ""
+      TELEGRAM_PUBLISHING_ENABLED: "false"
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_TARGET_CHAT_ID: ""
+      VK_PUBLISHING_ENABLED: "false"
+      VK_ACCESS_TOKEN: ""
+      VK_CREDENTIALS_FILE: ""
+      VK_OWNER_ID: ""
+      STUDIO_WORDPRESS_PRODUCTION_ENABLED: "false"
 
   vk_credentials_admin:
     image: iteam-ai-marketing-backend:latest

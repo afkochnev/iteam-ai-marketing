@@ -9,6 +9,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.core.database import create_async_engine
 from app.core.error_monitoring import report_exception
+from app.core.runtime_telemetry import PROVIDER_METRICS_QUEUE
 from app.models.content import ContentChannel
 from app.models.publication import Publication, PublicationStatus
 from app.services.metrics_service import MetricsService
@@ -80,7 +81,9 @@ async def _sync_recent() -> None:
                 ).all()
             )
         for publication in publications:
-            sync_publication_metrics.apply_async(args=[str(publication.id)], queue="metrics")
+            sync_publication_metrics.apply_async(
+                args=[str(publication.id)], queue=PROVIDER_METRICS_QUEUE
+            )
     finally:
         await engine.dispose()
 

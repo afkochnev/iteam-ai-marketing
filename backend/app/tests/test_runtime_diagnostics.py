@@ -9,7 +9,13 @@ from redis.exceptions import ResponseError
 
 from app.api import system
 from app.core.config import Settings, settings
-from app.core.runtime_telemetry import QUEUES, RuntimeTelemetryWriter, heartbeat_key
+from app.core.runtime_telemetry import (
+    QUEUES,
+    SCHEDULER_ROLES,
+    WORKER_ROLES,
+    RuntimeTelemetryWriter,
+    heartbeat_key,
+)
 from app.core.test_redis import ensure_safe_test_redis_url
 from app.models.user import UserRole
 from app.services import runtime_diagnostics_service as diagnostics
@@ -89,7 +95,7 @@ async def test_snapshot_reads_only_bounded_lengths_and_observations():
     assert ai.queues == ["ai_live_test"]  # A test consumer does not prove an ai consumer.
     assert ai.fresh_instances == ai.observed_instances == 1
     assert ai.build_mismatch is False
-    assert len(pipe.commands) == len(QUEUES) * 4 + 7
+    assert len(pipe.commands) == len(QUEUES) * 4 + len(WORKER_ROLES) + len(SCHEDULER_ROLES)
     assert {command for command, _key in pipe.commands} == {"llen", "zrevrange"}
 
 
@@ -161,10 +167,27 @@ async def test_malformed_or_future_observation_is_unknown_and_redacted(record):
 
 
 async def test_wrongtype_queue_is_unknown_not_zero_and_other_queues_survive():
-    result, _pipe = await collect({"ai": ResponseError("private broker details"), "metrics": 4})
+    result, _pipe = await collect(
+        {
+            "ai": ResponseError("private broker details"),
+            "metrics": 4,
+            "provider_metrics": 2,
+            "marketing_experiments": 3,
+            heartbeat_key("worker", "metrics"): [(member(queues=["provider_metrics"]), NOW - 1)],
+            heartbeat_key("worker", "marketing_experiments"): [
+                (member(queues=["marketing_experiments"]), NOW - 1)
+            ],
+        }
+    )
     assert result.broker_state == "partial"
     assert result.queues[0].waiting_messages is None
-    assert next(row for row in result.queues if row.name == "metrics").waiting_messages == 4
+    counts = {row.name: row.waiting_messages for row in result.queues}
+    assert counts["metrics"] == 4
+    assert counts["provider_metrics"] == 2
+    assert counts["marketing_experiments"] == 3
+    consumers = {row.id: row.queues for row in result.processes}
+    assert consumers["worker:metrics"] == ["provider_metrics"]
+    assert consumers["worker:marketing_experiments"] == ["marketing_experiments"]
     assert "private broker" not in result.model_dump_json()
 
 

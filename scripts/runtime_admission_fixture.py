@@ -53,10 +53,13 @@ async def main():
   await s.commit()
  await engine.dispose()
 asyncio.run(main())
+from kombu import Queue
 from app.workers.celery_app import celery_app
 messages=[('execute_agent_run',[str(uid(5))],'ai'),('recover_stuck_ai_tasks',[],'ai_control'),('dispatch_ready_tasks',[],'ai_control'),('publish_telegram_publication',[str(uid(15)),str(uid(15))],'publication'),('publish_vk_publication',[str(uid(16)),str(uid(16))],'publication'),('recover_stuck_publications',[],'publication_control'),('sync_recent_publication_metrics',[],'metrics')]
 for index,(task,args,queue) in enumerate(messages,101):
- celery_app.send_task(task,args=args,queue=queue,task_id=str(uid(index)))
+ # Seed the retired queue only as an explicit synthetic fixture.
+ destination=Queue('metrics',routing_key='metrics') if queue=='metrics' else queue
+ celery_app.send_task(task,args=args,queue=destination,task_id=str(uid(index)))
 print(json.dumps({'status':'PASS','queued_canaries':len(messages),'stale_get_canary':True,'stale_recovery_canary':True,'claimed_publication_canaries':2}))
 '''
 

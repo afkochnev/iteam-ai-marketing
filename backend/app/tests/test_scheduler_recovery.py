@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from celery.beat import Scheduler
+from kombu import Queue
 from sqlalchemy import select
 
 from app.core.config import Settings, settings
@@ -44,7 +45,6 @@ ROLE_TASKS = {
     "publication": {
         "dispatch_due_publications",
         "recover_stuck_publications",
-        "sync_recent_publication_metrics",
         "advance_marketing_experiments",
     },
 }
@@ -52,7 +52,8 @@ ROLE_TASKS = {
 
 @pytest.mark.parametrize("role", ["ai", "publication"])
 def test_scheduler_role_has_only_owned_jobs(role):
-    schedule = build_beat_schedule(role, settings)
+    config = settings.model_copy(update={"metrics_sync_enabled": False})
+    schedule = build_beat_schedule(role, config)
     assert {entry["task"] for entry in schedule.values()} == ROLE_TASKS[role]
     assert (
         not {entry["task"] for entry in schedule.values()}
@@ -70,13 +71,17 @@ def test_invalid_scheduler_role_fails_closed():
         build_beat_schedule("mixed", settings)
 
 
-@pytest.mark.parametrize("role", ["ai", "publication"])
-def test_scheduler_process_selects_schedule_before_start(role):
+@pytest.mark.parametrize(
+    ("role", "metrics_enabled"),
+    [("ai", False), ("ai", True), ("publication", False), ("publication", True)],
+)
+def test_scheduler_process_selects_schedule_before_start(role, metrics_enabled):
     environment = dict(os.environ)
     environment.update(
         {
             "WORKER_ROLE": "",
             "SCHEDULER_ROLE": role,
+            "METRICS_SYNC_ENABLED": "true" if metrics_enabled else "false",
             "TELEGRAM_PUBLISHING_ENABLED": "false",
             "VK_PUBLISHING_ENABLED": "false",
             "TELEGRAM_BOT_TOKEN": "",
@@ -107,7 +112,10 @@ def test_scheduler_process_selects_schedule_before_start(role):
         timeout=30,
     )
     assert started.returncode == 0, started.stderr
-    assert set(json.loads(started.stdout)) == ROLE_TASKS[role]
+    expected = ROLE_TASKS[role].copy()
+    if role == "publication" and metrics_enabled:
+        expected.add("sync_recent_publication_metrics")
+    assert set(json.loads(started.stdout)) == expected
 
 
 @pytest.mark.parametrize("field", list(PUBLICATION_FIELDS))
@@ -175,6 +183,7 @@ def test_compose_schedulers_are_separate_and_capability_scoped(compose_config, s
         assert service_name not in compose_config["default_services"]
         assert service["profiles"] == ["publishing"]
         assert environment["SCHEDULER_ROLE"] == "publication"
+        assert environment["METRICS_SYNC_ENABLED"] == "true"
         assert environment["OPENAI_API_KEY"] == ""
     config = Settings(_env_file=None, **{key.lower(): value for key, value in environment.items()})
     config.validate_scheduler_capabilities()
@@ -260,10 +269,13 @@ def memory_queues():
                 "ai_control",
                 "publication",
                 "publication_control",
-                "metrics",
+                "provider_metrics",
+                "marketing_experiments",
                 "unrouted",
             )
         }
+        # Seed the historical broker queue without reintroducing a Celery subscription.
+        queues["metrics"] = connection.SimpleQueue(Queue("metrics", routing_key="metrics"))
         for queue in queues.values():
             queue.clear()
         yield queues
@@ -384,11 +396,21 @@ async def test_ai_scheduler_leaves_due_publication_untouched(
     assert memory_queues["publication"].qsize() == 0
     assert memory_queues["publication_control"].qsize() == 0
     assert memory_queues["metrics"].qsize() == 0
+    assert memory_queues["provider_metrics"].qsize() == 0
+    assert memory_queues["marketing_experiments"].qsize() == 0
     run = await db_session.scalar(select(AgentRun).where(AgentRun.task_id == task_id))
     assert run.status == AgentRunStatus.QUEUED
 
 
-async def test_publication_scheduler_never_calls_ai_dispatch(memory_queues, monkeypatch):
+@pytest.mark.parametrize("metrics_enabled", [False, True])
+async def test_publication_scheduler_keeps_legacy_queue_untouched(
+    memory_queues, monkeypatch, metrics_enabled
+):
+    monkeypatch.setattr(settings, "metrics_sync_enabled", metrics_enabled)
+    legacy = memory_queues["metrics"]
+    legacy_tasks = {"sync_recent_publication_metrics", "advance_marketing_experiments"}
+    for task_name in legacy_tasks:
+        legacy.put([], headers={"task": task_name})
     ai_dispatch = Mock()
     ai_recovery = Mock()
     monkeypatch.setattr(dispatcher_worker.dispatch_ready_tasks, "run", ai_dispatch)
@@ -396,25 +418,37 @@ async def test_publication_scheduler_never_calls_ai_dispatch(memory_queues, monk
     jobs = [
         dispatcher_worker.dispatch_due_publications,
         recovery_worker.recover_stuck_publications,
-        metrics_worker.sync_recent_publication_metrics,
+        celery_app.tasks["advance_marketing_experiments"],
     ]
     calls = []
     for job in jobs:
         call = Mock()
         monkeypatch.setattr(job, "run", call)
         calls.append(call)
+    sync_recent = Mock()
+    monkeypatch.setattr(metrics_worker.sync_recent_publication_metrics, "run", sync_recent)
+
     scheduler_tick("publication")
-    for queue_name in ("publication_control", "metrics"):
-        await execute_control_messages(
-            memory_queues[queue_name],
-            {
-                entry["task"]
-                for entry in build_beat_schedule("publication", settings).values()
-                if entry["options"]["queue"] == queue_name
-            },
-        )
+    await execute_control_messages(
+        memory_queues["publication_control"],
+        {"dispatch_due_publications", "recover_stuck_publications"},
+    )
+    await execute_control_messages(
+        memory_queues["marketing_experiments"], {"advance_marketing_experiments"}
+    )
+    await execute_control_messages(
+        memory_queues["provider_metrics"],
+        {"sync_recent_publication_metrics"} if metrics_enabled else set(),
+    )
     for call in calls:
         call.assert_called_once()
+    assert sync_recent.call_count == int(metrics_enabled)
+    assert legacy.qsize() == len(legacy_tasks)
+    for _ in range(len(legacy_tasks)):
+        message = legacy.get(block=False)
+        legacy_tasks.remove(message.headers["task"])
+        message.ack()
+    assert not legacy_tasks
     ai_dispatch.assert_not_called()
     ai_recovery.assert_not_called()
     assert memory_queues["ai_control"].qsize() == 0

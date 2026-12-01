@@ -15,7 +15,8 @@ WORKER_QUEUES = {
     "ai_control_worker": "ai_control",
     "publication_worker": "publication",
     "publication_control_worker": "publication_control",
-    "metrics_worker": "metrics",
+    "metrics_worker": "provider_metrics",
+    "marketing_experiments_worker": "marketing_experiments",
 }
 PUBLICATION_FIELDS = {
     "TELEGRAM_PUBLISHING_ENABLED": "true",
@@ -41,6 +42,7 @@ def compose_config(tmp_path_factory):
     env_file = project_dir / ".env"
     env_file.write_text(
         "OPENAI_API_KEY=synthetic-openai-key\nOPENAI_DEFAULT_MODEL=synthetic-model\n"
+        "METRICS_SYNC_ENABLED=true\n"
         + "\n".join(
             f"{key}={value}"
             for key, value in {
@@ -52,7 +54,9 @@ def compose_config(tmp_path_factory):
         + "\n"
     )
     environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("COMPOSE_")
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("COMPOSE_") and key != "METRICS_SYNC_ENABLED"
     }
     command = [
         "docker",
@@ -114,6 +118,7 @@ def test_no_combined_worker_or_unrouted_consumer(compose_config):
             queues = next(arg for arg in command if arg.startswith("--queues="))
             assert "unrouted" not in queues.partition("=")[2].split(",")
             assert "ai_live_test" not in queues.partition("=")[2].split(",")
+            assert "metrics" not in queues.partition("=")[2].split(",")
     assert set(workers) == set(WORKER_QUEUES)
     assert "worker" not in compose_config["services"]
 
@@ -135,15 +140,22 @@ def test_ai_workers_always_available_with_no_publishing_capability(compose_confi
 
 
 @pytest.mark.parametrize(
-    "service_name", ["publication_worker", "publication_control_worker", "metrics_worker"]
+    "service_name",
+    [
+        "publication_worker",
+        "publication_control_worker",
+        "metrics_worker",
+        "marketing_experiments_worker",
+    ],
 )
 def test_publication_workers_opt_in_and_without_openai_credential(compose_config, service_name):
     service = compose_config["services"][service_name]
     assert service["profiles"] == ["publishing"]
     environment = service["environment"]
-    assert environment["WORKER_ROLE"] == WORKER_QUEUES[service_name]
+    expected_role = "metrics" if service_name == "metrics_worker" else WORKER_QUEUES[service_name]
+    assert environment["WORKER_ROLE"] == expected_role
     assert environment["OPENAI_API_KEY"] == ""
-    if service_name == "metrics_worker":
+    if service_name in {"metrics_worker", "marketing_experiments_worker"}:
         for field in PUBLICATION_FIELDS:
             assert environment[field] == ("false" if field.endswith("_ENABLED") else "")
         assert environment["VK_CREDENTIALS_FILE"] == ""
@@ -286,11 +298,13 @@ def test_ai_startup_fails_before_worker_import_with_publishing_capability(role):
     assert "synthetic-id" not in started.stderr
 
 
-@pytest.mark.parametrize("role", ["publication", "publication_control", "metrics"])
+@pytest.mark.parametrize(
+    "role", ["publication", "publication_control", "metrics", "marketing_experiments"]
+)
 def test_publication_worker_startup_without_openai_execution_capability(role):
     fields = (
         {}
-        if role == "metrics"
+        if role in {"metrics", "marketing_experiments"}
         else {
             **PUBLICATION_FIELDS,
             **VK_BINDING_FIELDS,
@@ -338,6 +352,7 @@ METRICS_FIELDS = {
         "publication_worker",
         "publication_control_worker",
         "publication_scheduler",
+        "marketing_experiments_worker",
     ],
 )
 def test_compose_clears_all_metrics_credentials(compose_config, service_name):
@@ -348,6 +363,7 @@ def test_compose_clears_all_metrics_credentials(compose_config, service_name):
 
 def test_metrics_worker_receives_only_read_credentials(compose_config):
     environment = compose_config["services"]["metrics_worker"]["environment"]
+    assert environment["METRICS_SYNC_ENABLED"] == "true"
     assert environment["OPENAI_API_KEY"] == ""
     for field, value in METRICS_FIELDS.items():
         assert environment[field] == value

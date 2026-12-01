@@ -33,6 +33,7 @@ def broker_app():
                 "task_default_queue",
                 "task_default_exchange",
                 "task_default_routing_key",
+                "task_create_missing_queues",
                 "task_queues",
                 "task_routes",
             )
@@ -83,9 +84,9 @@ def assert_message(app, task_name, expected_queue, *, options=None):
         ("publish_telegram_publication", "publication"),
         ("publish_vk_publication", "publication"),
         ("dispatch_due_publications", "publication_control"),
-        ("sync_publication_metrics", "metrics"),
-        ("advance_marketing_experiments", "metrics"),
-        ("sync_recent_publication_metrics", "metrics"),
+        ("sync_publication_metrics", "provider_metrics"),
+        ("advance_marketing_experiments", "marketing_experiments"),
+        ("sync_recent_publication_metrics", "provider_metrics"),
         ("index_knowledge_item", "ai"),
         ("dispatch_ready_tasks", "ai_control"),
         ("recover_stuck_ai_tasks", "ai_control"),
@@ -111,9 +112,15 @@ def test_declared_queues_exclude_legacy_default():
         "ai_live_test",
         "publication",
         "publication_control",
-        "metrics",
+        "provider_metrics",
+        "marketing_experiments",
         "unrouted",
     }
+
+
+def test_worker_cannot_select_the_legacy_metrics_queue(broker_app):
+    with pytest.raises(KeyError, match="metrics"):
+        broker_app.amqp.queues.select(["metrics"])
 
 
 @pytest.mark.parametrize(
@@ -124,12 +131,13 @@ def test_declared_queues_exclude_legacy_default():
         ("ai", "recover-stale-creative-generation", "ai_control"),
         ("publication", "dispatch-due-publications", "publication_control"),
         ("publication", "recover-stuck-publications", "publication_control"),
-        ("publication", "sync-recent-publication-metrics", "metrics"),
-        ("publication", "advance-marketing-experiments", "metrics"),
+        ("publication", "sync-recent-publication-metrics", "provider_metrics"),
+        ("publication", "advance-marketing-experiments", "marketing_experiments"),
     ],
 )
 def test_beat_uses_explicit_queue(broker_app, role, entry_name, expected_queue):
-    entry = build_beat_schedule(role, settings)[entry_name]
+    config = settings.model_copy(update={"metrics_sync_enabled": True})
+    entry = build_beat_schedule(role, config)[entry_name]
     assert entry["options"]["queue"] == expected_queue
     assert_message(broker_app, entry["task"], expected_queue, options=entry["options"])
 
@@ -265,7 +273,7 @@ async def test_recent_metrics_fanout_routes_each_publication(monkeypatch):
     await metrics_worker._sync_recent()
     assert enqueue.call_count == len(rows)
     for row in rows:
-        enqueue.assert_any_call(args=[str(row.id)], queue="metrics")
+        enqueue.assert_any_call(args=[str(row.id)], queue="provider_metrics")
     engine.dispose.assert_awaited_once()
 
 
@@ -281,7 +289,8 @@ async def test_knowledge_enqueue_explicitly_uses_ai(monkeypatch):
     enqueue.assert_called_once_with(args=[str(item.id)], queue="ai")
 
 
-async def test_metrics_api_routes_sync_to_metrics(monkeypatch):
+async def test_metrics_api_routes_on_demand_sync_with_automatic_sync_disabled(monkeypatch):
+    monkeypatch.setattr(settings, "metrics_sync_enabled", False)
     publication_id = uuid4()
     session = AsyncMock()
     session.get.return_value = SimpleNamespace(status=PublicationStatus.PUBLISHED)
@@ -301,10 +310,10 @@ async def test_metrics_api_routes_sync_to_metrics(monkeypatch):
     monkeypatch.setattr(metrics_worker.sync_publication_metrics, "apply_async", enqueue)
     response = await publication_api.sync_publication_metrics(publication_id, None, session)
     assert response.publication_id == publication_id
-    enqueue.assert_called_once_with(args=[str(publication_id)], queue="metrics")
+    enqueue.assert_called_once_with(args=[str(publication_id)], queue="provider_metrics")
 
 
-def test_production_workers_exclude_unrouted_and_consume_ai_control():
+def test_production_workers_consume_only_current_work_queues():
     compose_path = Path(__file__).resolve().parents[3] / "docker-compose.yml"
     worker_queues = []
     for line in compose_path.read_text().splitlines():
@@ -316,9 +325,13 @@ def test_production_workers_exclude_unrouted_and_consume_ai_control():
         queues_option = next((arg for arg in command if arg.startswith("--queues=")), None)
         assert queues_option is not None, "Production worker must explicitly select queues"
         queues = set(queues_option.partition("=")[2].split(","))
-        assert "unrouted" not in queues, "Fail-safe queue must not be consumed in production"
         worker_queues.append(queues)
     assert worker_queues, "No production Celery worker found"
-    assert {"ai", "ai_control", "publication", "publication_control", "metrics"} <= set.union(
-        *worker_queues
-    )
+    assert set.union(*worker_queues) == {
+        "ai",
+        "ai_control",
+        "publication",
+        "publication_control",
+        "provider_metrics",
+        "marketing_experiments",
+    }

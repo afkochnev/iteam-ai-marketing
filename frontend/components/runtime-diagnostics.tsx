@@ -12,6 +12,7 @@ const processLabels: Record<string, string> = {
   "worker:publication": "Исполнитель публикаций",
   "worker:publication_control": "Диспетчер публикаций",
   "worker:metrics": "Сбор метрик",
+  "worker:marketing_experiments": "Эксперименты",
   "scheduler:ai": "Планировщик AI",
   "scheduler:publication": "Планировщик публикаций",
 };

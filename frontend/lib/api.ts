@@ -129,7 +129,7 @@ export interface CampaignWorkspace { superseded_legacy_analysis_ids?: string[]; 
 export interface SystemStatus { due_publications?: number; overdue_publications?: number; scheduled_publications?: number; publishing_providers_enabled?: { telegram: boolean; vk: boolean }; ready_auto_ai_tasks?: number; stalled_ready_auto_ai_tasks?: number; running_agent_runs?: number; publications?: { failed: number; reconciliation_required: number; provider_disabled: number }; tasks: Record<string, number>; agent_runs: Record<string, number>; stuck_tasks: number; pending_approvals: number; last_activity_at: string | null; }
 export type RuntimeBrokerState = "ok" | "partial" | "unavailable" | "unsupported" | "disabled";
 export type RuntimeProcessState = "recent" | "stale" | "unobserved" | "unknown";
-export type RuntimeRole = "ai" | "ai_control" | "publication" | "publication_control" | "metrics";
+export type RuntimeRole = "ai" | "ai_control" | "publication" | "publication_control" | "metrics" | "marketing_experiments";
 export interface RuntimeQueue { name: string; waiting_messages: number | null; }
 export interface RuntimeProcess {
   id: string; kind: "worker" | "scheduler"; role: RuntimeRole; state: RuntimeProcessState;
