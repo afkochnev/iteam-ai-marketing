@@ -118,7 +118,6 @@ def test_declared_queues_exclude_legacy_default():
     }
 
 
-
 def test_worker_cannot_select_the_legacy_metrics_queue(broker_app):
     with pytest.raises(KeyError, match="metrics"):
         broker_app.amqp.queues.select(["metrics"])
