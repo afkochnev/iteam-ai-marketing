@@ -496,6 +496,76 @@ async def test_unpublished_and_window_limitations(db_session):
     row = await service.get(result.artifact_id)
     assert row.result_data["groups"]["EXPERIMENT"]["mean"] is None
     assert any("вне ожидаемого окна" in item for item in row.limitations)
+    assert row.result_data["groups"]["BASELINE"]["mean"] is None
+    assert row.result_data["used_snapshot_ids"] == []
+
+
+async def test_baseline_is_frozen_on_approval_despite_late_backdated_metrics(db_session):
+    user, _, _, _, action, pubs, config = await fixture(db_session)
+    result = await apply(db_session, user, action, config)
+    baseline = await metric(db_session, pubs[0], MID - timedelta(hours=1), 10)
+    await metric(db_session, pubs[1], END, 20)
+    service = ExperimentService(db_session)
+    await service.approve(result.artifact_id, user)
+    late = await metric(db_session, pubs[0], MID, 900)
+    await service.advance(now=END)
+    row = await service.get(result.artifact_id)
+    assert row.result_data["baseline_frozen_at"]
+    assert row.result_data["baseline_snapshot_ids"] == {str(pubs[0].id): str(baseline.id)}
+    assert row.result_data["groups"]["BASELINE"]["mean"] == 10
+    assert str(late.id) not in row.result_data["used_snapshot_ids"]
+    assert row.result_data["absolute_delta"] == 10
+
+
+async def test_pre_window_or_pre_publication_snapshot_cannot_be_experiment_evidence(db_session):
+    user, _, _, _, action, pubs, config = await fixture(db_session)
+    result = await apply(db_session, user, action, config)
+    await metric(db_session, pubs[0], START - timedelta(seconds=1), 100)
+    await metric(db_session, pubs[1], MID + timedelta(hours=1), 200)
+    service = ExperimentService(db_session)
+    await service.approve(result.artifact_id, user)
+    await service.advance(now=END)
+    row = await service.get(result.artifact_id)
+    assert row.result_data["groups"]["BASELINE"]["mean"] is None
+    assert row.result_data["groups"]["EXPERIMENT"]["mean"] is None
+    assert row.result_data["absolute_delta"] is None
+    assert row.result_data["used_snapshot_ids"] == []
+
+
+async def test_completed_experiment_closes_analysis_evidence_loop(db_session):
+    from app.services.feedback_service import FeedbackService
+    from app.services.performance_evidence import evidence_fingerprint
+
+    user, campaign, _, _, action, pubs, config = await fixture(db_session)
+    result = await apply(db_session, user, action, config)
+    baseline = await metric(db_session, pubs[0], MID, 10)
+    experimental = await metric(db_session, pubs[1], END, 20)
+    service = ExperimentService(db_session)
+    await service.approve(result.artifact_id, user)
+    before = await FeedbackService(db_session)._input_snapshot(campaign.id)
+    assert before["completed_experiments"] == []
+    await service.advance(now=END)
+    after = await FeedbackService(db_session)._input_snapshot(campaign.id)
+    assert after["completed_experiment_ids"] == [str(result.artifact_id)]
+    outcome = after["completed_experiments"][0]
+    assert outcome["success_metric"] == "CLICKS"
+    assert outcome["result_data"]["absolute_delta"] == 10
+    assert set(outcome["result_data"]["used_snapshot_ids"]) == {
+        str(baseline.id),
+        str(experimental.id),
+    }
+    assert outcome["limitations"]
+    assert outcome["design_validation"]["proposed_change_execution_verified"] is False
+    assert outcome["design_validation"]["variant_assignment_verified"] is False
+    assert outcome["design_validation"]["condition_comparability_verified"] is False
+    assert {row["content_version_id"] for row in outcome["publications"]} == {
+        str(pub.content_version_id) for pub in pubs
+    }
+    assert before["metrics_snapshot_ids"] == after["metrics_snapshot_ids"]
+    assert evidence_fingerprint(before) != evidence_fingerprint(after)
+    assert evidence_fingerprint(after) == evidence_fingerprint(
+        await FeedbackService(db_session)._input_snapshot(campaign.id)
+    )
 
 
 @pytest.mark.parametrize("operation", ["approve", "cancel"])

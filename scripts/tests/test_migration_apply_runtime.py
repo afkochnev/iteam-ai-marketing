@@ -9,7 +9,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -220,6 +220,25 @@ class RuntimeBoundaryTests(unittest.TestCase):
         with patch.object(self.value, "_unchanged_configuration"), patch.object(self.value, "_json_query", return_value=changed), patch.object(self.value, "_sql") as query, self.assertRaisesRegex(ops.ReleaseError, "DATABASE_IDENTITY_CHANGED"):
             self.value.barrier()
         query.assert_not_called()
+
+    def test_pending_current_queues_prevent_source_from_being_declared_quiet(self):
+        current_queues = ("ai_execution", "ai_orchestration", "ai_isolated",
+                          "provider_metrics", "marketing_experiments")
+        self.value.runtime.inspect = Mock(return_value={"Id": "redis-fixture"})
+        quiet = {"schemas": [self.value.manifest["source_schema_head"]],
+                 "agent_runs": 0, "publications": 0}
+        for queue in current_queues:
+            for priority in (0, 3, 6, 9):
+                pending_key = queue if not priority else queue + "\x06\x16" + str(priority)
+                with self.subTest(queue=queue, priority=priority):
+                    def count(args):
+                        return "1" if args[-2:] == ["LLEN", pending_key] else "0"
+
+                    with patch.object(self.value, "_unchanged_configuration"), \
+                         patch.object(self.value, "_json_query", return_value=quiet), \
+                         patch.object(ops, "command", side_effect=count), \
+                         self.assertRaisesRegex(ops.ReleaseError, "MIGRATION_SOURCE_NOT_QUIET"):
+                        self.value.quiet()
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -10,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE
 from app.models.agent import AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import Approval, ApprovalObjectType, ApprovalStatus
@@ -466,6 +468,18 @@ class PublicationPlanService:
             raise AppError(
                 "PUBLICATION_PLANNER_UNAVAILABLE", "Publication Planner недоступен.", 409
             )
+        feedback_context: dict[str, Any] = {}
+        if data.feedback_analysis_id is not None:
+            from app.services.feedback_service import FeedbackService
+
+            accepted = await FeedbackService(self.session).accepted_snapshot(
+                data.feedback_analysis_id, campaign_id
+            )
+            analysis = await self.session.get(MarketingFeedbackAnalysis, data.feedback_analysis_id)
+            assert analysis is not None
+            feedback_context["accepted_feedback_analysis"] = deepcopy(
+                {**accepted, "summary": analysis.summary, "status": analysis.status.value}
+            )
         task = Task(
             campaign_id=campaign_id,
             task_type=TaskType.MANUAL,
@@ -486,6 +500,7 @@ class PublicationPlanService:
             "total_items": data.total_items,
             "article_version_ids": [str(version_id) for version_id in approved],
             **(optimization_context or {}),
+            **feedback_context,
             "article_digests": [
                 build_article_planning_digest(version, item.title)
                 for item, version in approved.values()
@@ -550,7 +565,9 @@ class PublicationPlanService:
         try:
             from app.workers.publication_plan_worker import generate_publication_plan
 
-            result = generate_publication_plan.apply_async(args=[str(run.id)], queue="ai")
+            result = generate_publication_plan.apply_async(
+                args=[str(run.id)], queue=AI_EXECUTION_QUEUE
+            )
             run.queue_job_id = result.id
             await self.session.commit()
         except Exception as exc:

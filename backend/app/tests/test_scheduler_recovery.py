@@ -35,6 +35,13 @@ from app.workers.scheduler_config import build_beat_schedule
 
 compose_config = worker_compose_config
 
+
+@pytest.fixture(autouse=True)
+def enable_isolated_ai_automation(monkeypatch):
+    monkeypatch.setattr(settings, "ai_automation_enabled", True)
+    monkeypatch.setattr(settings, "ai_automation_campaign_ids", ())
+
+
 ROLE_TASKS = {
     "ai": {
         "dispatch_ready_tasks",
@@ -93,6 +100,8 @@ def test_scheduler_process_selects_schedule_before_start(role, metrics_enabled):
             "VK_CANARY_PUBLICATION_ID": "",
             "VK_OWNER_ID": "",
             "OPENAI_API_KEY": "",
+            "AI_AUTOMATION_ENABLED": "true",
+            "AI_AUTOMATION_CAMPAIGN_IDS": "",
         }
     )
     started = subprocess.run(
@@ -265,8 +274,8 @@ def memory_queues():
         queues = {
             name: connection.SimpleQueue(name)
             for name in (
-                "ai",
-                "ai_control",
+                "ai_execution",
+                "ai_orchestration",
                 "publication",
                 "publication_control",
                 "provider_metrics",
@@ -349,7 +358,7 @@ async def test_autonomous_content_revision_dispatch_once(db_session, memory_queu
     task_id = revision.id
     for tick in range(2):
         scheduler_tick("ai")
-        await execute_control_messages(memory_queues["ai_control"], ROLE_TASKS["ai"])
+        await execute_control_messages(memory_queues["ai_orchestration"], ROLE_TASKS["ai"])
         db_session.expire_all()
         runs = list(
             (await db_session.scalars(select(AgentRun).where(AgentRun.task_id == task_id))).all()
@@ -357,13 +366,13 @@ async def test_autonomous_content_revision_dispatch_once(db_session, memory_queu
         assert len(runs) == 1
         assert runs[0].status == AgentRunStatus.QUEUED
         if tick == 0:
-            message = memory_queues["ai"].get(block=False)
+            message = memory_queues["ai_execution"].get(block=False)
             assert message.headers["task"] == "execute_agent_run"
             assert message.payload[0] == [str(runs[0].id)]
             assert runs[0].queue_job_id == message.headers["id"]
             message.ack()
         else:
-            assert memory_queues["ai"].qsize() == 0
+            assert memory_queues["ai_execution"].qsize() == 0
 
 
 @pytest.mark.integration
@@ -388,7 +397,7 @@ async def test_ai_scheduler_leaves_due_publication_untouched(
     await db_session.commit()
     publication_id, task_id = row.id, revision.id
     scheduler_tick("ai")
-    await execute_control_messages(memory_queues["ai_control"], ROLE_TASKS["ai"])
+    await execute_control_messages(memory_queues["ai_orchestration"], ROLE_TASKS["ai"])
     db_session.expire_all()
     row = await db_session.get(Publication, publication_id)
     assert row.status == PublicationStatus.SCHEDULED
@@ -451,5 +460,5 @@ async def test_publication_scheduler_keeps_legacy_queue_untouched(
     assert not legacy_tasks
     ai_dispatch.assert_not_called()
     ai_recovery.assert_not_called()
-    assert memory_queues["ai_control"].qsize() == 0
-    assert memory_queues["ai"].qsize() == 0
+    assert memory_queues["ai_orchestration"].qsize() == 0
+    assert memory_queues["ai_execution"].qsize() == 0

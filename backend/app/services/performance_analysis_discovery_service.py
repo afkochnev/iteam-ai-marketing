@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 from app.core.config import settings
 from app.core.errors import AppError
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.marketing_experiment import ExperimentStatus, MarketingExperiment
 from app.models.marketing_feedback import (
     AnalysisTriggerSource,
     FeedbackAnalysisStatus,
@@ -24,7 +25,9 @@ class PerformanceAnalysisDiscoveryService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def discover(self, *, limit: int = 20) -> list[UUID]:
+    async def discover(
+        self, *, limit: int = 20, campaign_ids: tuple[UUID, ...] | None = None
+    ) -> list[UUID]:
         if limit <= 0:
             return []
         limit = min(limit, 100)
@@ -109,6 +112,25 @@ class PerformanceAnalysisDiscoveryService:
             .correlate(Campaign)
             .exists()
         )
+        experiments = (
+            select(MarketingExperiment.id)
+            .where(
+                MarketingExperiment.campaign_id == Campaign.id,
+                MarketingExperiment.status == ExperimentStatus.COMPLETED,
+                or_(
+                    previous_snapshot.is_(None),
+                    ~func.coalesce(
+                        func.nullif(
+                            previous_snapshot["completed_experiment_ids"],
+                            literal(None, type_=JSONB),
+                        ),
+                        literal([], type_=JSONB),
+                    ).contains(func.jsonb_build_array(cast(MarketingExperiment.id, String))),
+                ),
+            )
+            .correlate(Campaign)
+            .exists()
+        )
         cutoff = datetime.now(UTC) - timedelta(hours=settings.optimization_analysis_cooldown_hours)
         # Compare evidence identity, not created_at: a transaction may commit late.
         # Unchanged campaigns do not occupy the bounded discovery batch.
@@ -119,7 +141,8 @@ class PerformanceAnalysisDiscoveryService:
                     Campaign.status != CampaignStatus.ARCHIVED,
                     ~active,
                     or_(latest.is_(None), latest <= cutoff),
-                    or_(metrics, feedback),
+                    or_(metrics, feedback, experiments),
+                    *([Campaign.id.in_(campaign_ids)] if campaign_ids is not None else []),
                 )
                 .order_by(latest.asc().nullsfirst(), Campaign.id)
                 .limit(limit)

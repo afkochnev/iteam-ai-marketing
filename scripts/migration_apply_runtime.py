@@ -298,7 +298,9 @@ class MigrationRuntime:
         )
         redis_id = self.runtime.inspect("redis")["Id"]
         base = ["docker", "exec", redis_id, "redis-cli", "-n", str(self._redis_database), "--raw"]
-        for queue in ("ai", "ai_control", "ai_live_test", "publication", "publication_control", "metrics", "unrouted", "celery"):
+        for queue in ("ai", "ai_control", "ai_live_test", "ai_execution", "ai_orchestration",
+                      "ai_isolated", "publication", "publication_control", "metrics",
+                      "provider_metrics", "marketing_experiments", "unrouted", "celery"):
             for priority in (0, 3, 6, 9):
                 key = queue if priority == 0 else queue + "\x06\x16" + str(priority)
                 ops.require(ops.command(base + ["LLEN", key]) == "0", "MIGRATION_SOURCE_NOT_QUIET")

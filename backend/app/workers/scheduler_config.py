@@ -1,7 +1,11 @@
 from typing import Any
 
 from app.core.config import Settings
-from app.core.runtime_telemetry import MARKETING_EXPERIMENTS_QUEUE, PROVIDER_METRICS_QUEUE
+from app.core.runtime_telemetry import (
+    AI_ORCHESTRATION_QUEUE,
+    MARKETING_EXPERIMENTS_QUEUE,
+    PROVIDER_METRICS_QUEUE,
+)
 
 
 def build_beat_schedule(role: str | None, config: Settings) -> dict[str, Any]:
@@ -9,28 +13,34 @@ def build_beat_schedule(role: str | None, config: Settings) -> dict[str, Any]:
     if role is None:
         return {}
     if role == "ai":
-        return {
+        if not config.ai_automation_enabled:
+            return {}
+        ai_schedule = {
             "discover-performance-analyses": {
                 "task": "discover_performance_analyses",
                 "schedule": config.optimization_analysis_scan_interval_seconds,
-                "options": {"queue": "ai_control"},
+                "options": {"queue": AI_ORCHESTRATION_QUEUE},
             },
             "dispatch-ready-ai-tasks": {
                 "task": "dispatch_ready_tasks",
                 "schedule": config.task_dispatch_interval_seconds,
-                "options": {"queue": "ai_control"},
+                "options": {"queue": AI_ORCHESTRATION_QUEUE},
             },
             "recover-stale-creative-generation": {
                 "task": "recover_stale_creative_generation",
                 "schedule": config.task_dispatch_interval_seconds,
-                "options": {"queue": "ai_control"},
+                "options": {"queue": AI_ORCHESTRATION_QUEUE},
             },
             "recover-stuck-ai-tasks": {
                 "task": "recover_stuck_ai_tasks",
                 "schedule": config.task_dispatch_interval_seconds,
-                "options": {"queue": "ai_control"},
+                "options": {"queue": AI_ORCHESTRATION_QUEUE},
             },
         }
+        if config.ai_automation_campaign_ids:
+            # Creative jobs and knowledge items do not share the task fence.
+            del ai_schedule["recover-stale-creative-generation"]
+        return ai_schedule
     if role == "publication":
         schedule: dict[str, Any] = {
             "dispatch-due-publications": {

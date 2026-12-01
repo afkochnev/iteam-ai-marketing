@@ -200,7 +200,7 @@ class EvidenceTests(unittest.TestCase):
 
 
 class WorkerCommandTests(unittest.TestCase):
-    def test_every_shipped_worker_role_uses_safe_container_name_and_original_queue(self):
+    def test_every_shipped_worker_role_uses_safe_container_name_and_owned_queue(self):
         class Commands:
             def __init__(self):
                 self.created = {}
@@ -238,13 +238,22 @@ class WorkerCommandTests(unittest.TestCase):
                     self.assertRegex(name, r"^iteam-admission-drill-[0-9a-f]{10}-worker-[a-z-]+$")
                     self.assertNotIn("_", name)
                     self.assertIn("WORKER_ROLE=" + role, args)
-                    self.assertIn("--queues=" + (role or "ai"), args)
+                    queue = {"ai": "ai_execution", "ai_control": "ai_orchestration",
+                             "metrics": "provider_metrics", "": "ai_execution"}.get(role, role)
+                    self.assertIn("--queues=" + queue, args)
                     self.assertIn("--pull=never", args)
                     self.assertIn(IMAGE, args)
             self.assertEqual(len(commands.runs), len(roles))
             self.assertEqual(commands.created, {})
             self.assertEqual(runtime.containers, {})
             self.assertEqual(runtime.apps, set())
+
+    def test_candidate_claim_canary_and_passive_producer_use_current_routes(self):
+        self.assertIn("'execute_agent_run',[str(uid(5))],'ai_execution'", fixture.SEED_CODE)
+        self.assertIn("'dispatch_ready_tasks',[],'ai_orchestration'", fixture.SEED_CODE)
+        self.assertIn("'recover_stuck_ai_tasks',[],'ai_orchestration'", fixture.SEED_CODE)
+        self.assertIn("Queue('metrics',routing_key='metrics')", fixture.SEED_CODE)
+        self.assertIn("queue='ai_orchestration'", fixture.PASSIVE_PROBES_CODE)
 
 
 class ActivationRuntime:

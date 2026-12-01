@@ -1,0 +1,43 @@
+{
+  "backend_targeted": {
+    "status": "PASS",
+    "tests": 380,
+    "seconds": 104.25
+  },
+  "backend_final_grounding_subset": {
+    "status": "PASS",
+    "tests": 51,
+    "seconds": 20.49
+  },
+  "backend_existing_custom_prompt_worker": {
+    "status": "PASS",
+    "tests": 1,
+    "seconds": 2.12
+  },
+  "frontend": {
+    "status": "PASS",
+    "tests": 382,
+    "files": 29,
+    "lint": "PASS",
+    "typescript": "PASS",
+    "build": "PASS"
+  },
+  "release_tools_linux": {
+    "status": "PASS",
+    "tests": 481,
+    "seconds": 9.801
+  },
+  "ruff": {
+    "status": "PASS"
+  },
+  "ruff_format": {
+    "status": "PASS"
+  },
+  "mypy": {
+    "status": "PASS",
+    "source_files": 206
+  },
+  "database_schema": "20261128_0041",
+  "schema_changes": false,
+  "counts_are_separate_overlapping_runs_not_additive": true
+}

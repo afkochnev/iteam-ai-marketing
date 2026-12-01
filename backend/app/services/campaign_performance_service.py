@@ -59,6 +59,40 @@ def observed(rows: list[dict[str, Any]], metric: KPIMetric) -> Decimal | None:
     return Decimal(sum(row[metric.value.lower()] for row in complete))
 
 
+def evaluate_kpi(kpi: CampaignKPI, evidence: list[dict[str, Any]]) -> dict[str, Any]:
+    """Use the same deterministic KPI calculation in the UI and frozen AI evidence."""
+    value = observed(evidence, kpi.metric)
+    eligible = len(evidence)
+    sample = sum(enough(row, kpi.metric) for row in evidence)
+    return {
+        "kpi_id": kpi.id,
+        "metric": kpi.metric,
+        "channel": kpi.channel,
+        "target_value": kpi.target_value,
+        "comparison": kpi.comparison,
+        "period_start": kpi.period_start,
+        "period_end": kpi.period_end,
+        "observed_value": value,
+        "target_met": None
+        if value is None
+        else (
+            value >= kpi.target_value
+            if kpi.comparison == KPIComparison.GTE
+            else value <= kpi.target_value
+        ),
+        "observed_publication_count": sample,
+        "eligible_publication_count": eligible,
+        "coverage_ratio": sample / eligible if eligible else 0,
+        "limitation": "Нет подходящих опубликованных публикаций."
+        if not eligible
+        else "Недостаточно исходных данных для метрики."
+        if not sample
+        else "Частичное покрытие: результат учитывает только полные наблюдения."
+        if sample < eligible
+        else None,
+    }
+
+
 class CampaignPerformanceService:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -160,38 +194,7 @@ class CampaignPerformanceService:
         evaluations = []
         for kpi in kpis:
             evidence = await self.rows(campaign_id, kpi.period_start, kpi.period_end, kpi.channel)
-            value = observed(evidence, kpi.metric)
-            eligible = len(evidence)
-            sample = sum(enough(row, kpi.metric) for row in evidence)
-            evaluations.append(
-                {
-                    "kpi_id": kpi.id,
-                    "metric": kpi.metric,
-                    "channel": kpi.channel,
-                    "target_value": kpi.target_value,
-                    "comparison": kpi.comparison,
-                    "period_start": kpi.period_start,
-                    "period_end": kpi.period_end,
-                    "observed_value": value,
-                    "target_met": None
-                    if value is None
-                    else (
-                        value >= kpi.target_value
-                        if kpi.comparison == KPIComparison.GTE
-                        else value <= kpi.target_value
-                    ),
-                    "observed_publication_count": sample,
-                    "eligible_publication_count": eligible,
-                    "coverage_ratio": sample / eligible if eligible else 0,
-                    "limitation": "Нет подходящих опубликованных публикаций."
-                    if not eligible
-                    else "Недостаточно исходных данных для метрики."
-                    if not sample
-                    else "Частичное покрытие: результат учитывает только полные наблюдения."
-                    if sample < eligible
-                    else None,
-                }
-            )
+            evaluations.append(evaluate_kpi(kpi, evidence))
         return {
             "campaign_id": campaign_id,
             "period": {"from": start, "to": end},

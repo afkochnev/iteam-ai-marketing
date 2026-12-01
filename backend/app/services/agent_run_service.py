@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.director_chat import CHAT_KIND, is_director_chat
 from app.core.errors import AppError
 from app.core.runtime_admission import require_active_runtime
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE
 from app.models.agent import Agent, AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import Approval, ApprovalObjectType, ApprovalStatus
@@ -613,14 +614,17 @@ class AgentRunService:
         try:
             from app.workers.agent_worker import execute_agent_run
 
-            queue = "ai_live_test" if run.input_data.get("isolated_ai_execution") else "ai"
+            queue = (
+                AI_ISOLATED_QUEUE
+                if run.input_data.get("isolated_ai_execution")
+                else AI_EXECUTION_QUEUE
+            )
             worker = execute_agent_run
             task = await self.session.get(Task, run.task_id)
             if task is not None and task.task_type is TaskType.ANALYZE_PERFORMANCE:
                 from app.workers.feedback_worker import generate_feedback_analysis
 
                 worker = generate_feedback_analysis
-                queue = "ai"
             result = worker.apply_async(
                 args=[str(run.id)], countdown=max(0, countdown), queue=queue
             )

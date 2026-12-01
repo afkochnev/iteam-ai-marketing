@@ -1,0 +1,111 @@
+{
+  "archive_canaries": {
+    "ai": {
+      "count": 1,
+      "sha256": "31b76dfc75739f09bd32d3332bad6a31b02b62dab46bd56cb5ef7e7bf78e0cbc"
+    },
+    "ai_control": {
+      "count": 1,
+      "sha256": "31b76dfc75739f09bd32d3332bad6a31b02b62dab46bd56cb5ef7e7bf78e0cbc"
+    },
+    "ai_live_test": {
+      "count": 1,
+      "sha256": "31b76dfc75739f09bd32d3332bad6a31b02b62dab46bd56cb5ef7e7bf78e0cbc"
+    }
+  },
+  "legacy_subscription_rejected": {
+    "ai": true,
+    "ai_control": true,
+    "ai_live_test": true,
+    "metrics": true
+  },
+  "workers": {
+    "ai_control@e516f516748c": {
+      "queues": [
+        "ai_orchestration"
+      ],
+      "total": {
+        "recover_stuck_ai_tasks": 11,
+        "dispatch_ready_tasks": 11
+      }
+    },
+    "marketing_experiments@9ac7f1da7977": {
+      "queues": [
+        "marketing_experiments"
+      ],
+      "total": {}
+    },
+    "ai@2c54c8a25715": {
+      "queues": [
+        "ai_execution"
+      ],
+      "total": {
+        "generate_publication_plan": 1
+      }
+    }
+  },
+  "status": "PASS",
+  "members": {
+    "ai": {
+      "id": "2c54c8a25715848b8c86ce2e57bc222cecf7dd0551c44631df9e61948ffd621e",
+      "running": true,
+      "networks": [
+        "ai_acceptance_20261201_core",
+        "ai_acceptance_20261201_egress"
+      ],
+      "model_key_present": true,
+      "publishing_credentials_absent": true,
+      "readonly_rootfs": true,
+      "no_host_ports": true
+    },
+    "ai_control": {
+      "id": "e516f516748c54bf671fbb3c257c42c7cbf35bde3b8b4540b759be61893bcd11",
+      "running": true,
+      "networks": [
+        "ai_acceptance_20261201_core"
+      ],
+      "model_key_present": false,
+      "publishing_credentials_absent": true,
+      "readonly_rootfs": true,
+      "no_host_ports": true
+    },
+    "ai_scheduler": {
+      "id": "2391d2ee079f73db3e72402ae694a14df82e210f0b5809b4798de0f99c9c5a3a",
+      "running": true,
+      "networks": [
+        "ai_acceptance_20261201_core"
+      ],
+      "model_key_present": false,
+      "publishing_credentials_absent": true,
+      "readonly_rootfs": true,
+      "no_host_ports": true
+    },
+    "marketing_experiments": {
+      "id": "9ac7f1da7977ba926f26541ac06040f7a89d686638bf8f61db33295c88d0e22d",
+      "running": true,
+      "networks": [
+        "ai_acceptance_20261201_core"
+      ],
+      "model_key_present": false,
+      "publishing_credentials_absent": true,
+      "readonly_rootfs": true,
+      "no_host_ports": true
+    }
+  },
+  "production_preserved": true,
+  "working_services": 11,
+  "production_legacy_queues_unchanged": {
+    "metrics": {
+      "count": 84,
+      "sha256": "fb95e500991047990aba71836ba52a7e10611a40e19dc2042feb1f4248303f3f"
+    },
+    "ai": {
+      "count": 1,
+      "sha256": "43c44e3fa546b5904164a0bfd216cc62537179e0081d51257e5e327c9018cb2e"
+    },
+    "ai_live_test": {
+      "count": 1,
+      "sha256": "c777f7d83a7e48eb2ed84af7384094d7bd6e151b5c64c7b0809bbf9ccec4a157"
+    }
+  }
+}

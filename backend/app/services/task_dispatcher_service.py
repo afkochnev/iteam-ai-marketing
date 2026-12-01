@@ -39,7 +39,9 @@ class TaskDispatcherService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def dispatch_ready_tasks(self, *, limit: int = 20) -> list[UUID]:
+    async def dispatch_ready_tasks(
+        self, *, limit: int = 20, campaign_ids: tuple[UUID, ...] | None = None
+    ) -> list[UUID]:
         require_active_runtime()
         task_ids = list(
             (
@@ -49,6 +51,7 @@ class TaskDispatcherService:
                         Task.status == TaskStatus.READY,
                         Task.is_internal.is_(False),
                         Task.task_type.in_(AUTO_TASK_TYPES),
+                        *([Task.campaign_id.in_(campaign_ids)] if campaign_ids is not None else []),
                     )
                     .order_by(Task.created_at)
                     .with_for_update(skip_locked=True)

@@ -25,12 +25,17 @@ def recover_stuck_publications() -> None:
 
 
 async def _recover_ai() -> None:
+    if not settings.ai_automation_enabled:
+        return
     loop_engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
         factory = async_sessionmaker(loop_engine, expire_on_commit=False)
         async with factory() as session:
-            await TaskRecoveryService(session).recover_stuck()
-            await recover_stale_indexing(session)
+            await TaskRecoveryService(session).recover_stuck(
+                campaign_ids=settings.ai_automation_campaign_ids or None
+            )
+            if not settings.ai_automation_campaign_ids:
+                await recover_stale_indexing(session)
     except Exception as error:
         report_exception(error, event="stuck_ai_run_recovery")
         raise

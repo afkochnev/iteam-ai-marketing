@@ -262,6 +262,7 @@ class ExperimentService:
         row.status = ExperimentStatus.APPROVED
         row.approved_by_user_id = user.id
         row.approved_at = datetime.now(UTC)
+        await self.freeze_baseline(row, now=row.approved_at)
         await self.record("MARKETING_EXPERIMENT_APPROVED", row, user_id=user.id)
         await self.session.commit()
         return await self.response(row)
@@ -352,6 +353,7 @@ class ExperimentService:
                 await self.session.commit()
                 continue
             if row.status is ExperimentStatus.APPROVED:
+                await self.freeze_baseline(row, now=now)
                 row.status = ExperimentStatus.RUNNING
                 await self.record("MARKETING_EXPERIMENT_STARTED", row)
                 changed.append(eid)
@@ -363,6 +365,35 @@ class ExperimentService:
                     changed.append(eid)
             await self.session.commit()
         return changed
+
+    async def freeze_baseline(self, row: MarketingExperiment, *, now: datetime) -> None:
+        """Record exact pre-experiment evidence once the baseline window has closed."""
+        if now < row.baseline_end or "baseline_snapshot_ids" in row.result_data:
+            return
+        snapshot_ids = {}
+        for link in await self.links(row):
+            if link.role is not ExperimentPublicationRole.BASELINE:
+                continue
+            snapshot = await self.session.scalar(
+                select(PublicationMetricsSnapshot)
+                .where(
+                    PublicationMetricsSnapshot.publication_id == link.publication_id,
+                    PublicationMetricsSnapshot.observed_at >= row.baseline_start,
+                    PublicationMetricsSnapshot.observed_at <= row.baseline_end,
+                )
+                .order_by(
+                    PublicationMetricsSnapshot.observed_at.desc(),
+                    PublicationMetricsSnapshot.created_at.desc(),
+                    PublicationMetricsSnapshot.id.desc(),
+                )
+                .limit(1)
+            )
+            snapshot_ids[str(link.publication_id)] = str(snapshot.id) if snapshot else None
+        row.result_data = {
+            **row.result_data,
+            "baseline_frozen_at": now.isoformat(),
+            "baseline_snapshot_ids": snapshot_ids,
+        }
 
     async def evaluate(self, row: MarketingExperiment) -> None:
         limitations = [
@@ -383,15 +414,20 @@ class ExperimentService:
             for link in members:
                 publication = await self.session.get(Publication, link.publication_id)
                 assert publication is not None
-                if publication.published_at is None or not start <= publication.published_at <= end:
+                in_window = (
+                    publication.published_at is not None
+                    and start <= publication.published_at <= end
+                )
+                if not in_window:
                     limitations.append(
                         f"{role.value}: публикация {publication.id} "
-                        "вне ожидаемого окна или без published_at."
+                        "вне ожидаемого окна или без published_at; наблюдение исключено."
                     )
                 snapshot = await self.session.scalar(
                     select(PublicationMetricsSnapshot)
                     .where(
                         PublicationMetricsSnapshot.publication_id == publication.id,
+                        PublicationMetricsSnapshot.observed_at >= start,
                         PublicationMetricsSnapshot.observed_at <= end,
                     )
                     .order_by(
@@ -401,6 +437,27 @@ class ExperimentService:
                     )
                     .limit(1)
                 )
+                frozen = row.result_data.get("baseline_snapshot_ids")
+                if role is ExperimentPublicationRole.BASELINE and frozen is not None:
+                    snapshot_id = frozen.get(str(publication.id))
+                    snapshot = (
+                        await self.session.get(PublicationMetricsSnapshot, UUID(snapshot_id))
+                        if snapshot_id
+                        else None
+                    )
+                if snapshot is not None and (
+                    snapshot.publication_id != publication.id
+                    or not start <= snapshot.observed_at <= end
+                    or (
+                        publication.published_at is not None
+                        and snapshot.observed_at < publication.published_at
+                    )
+                ):
+                    limitations.append(
+                        f"{role.value}: метрики публикации {publication.id} "
+                        "вне окна наблюдения; наблюдение исключено."
+                    )
+                    snapshot = None
                 value = None
                 snapshot_id = None
                 if publication.content_version_id != link.content_version_id:
@@ -408,7 +465,11 @@ class ExperimentService:
                         f"{role.value}: точная версия публикации {publication.id} "
                         "изменилась; наблюдение исключено."
                     )
-                elif publication.status is PublicationStatus.PUBLISHED and snapshot is not None:
+                elif (
+                    in_window
+                    and publication.status is PublicationStatus.PUBLISHED
+                    and snapshot is not None
+                ):
                     observed += 1
                     snapshot_id = str(snapshot.id)
                     used.append(snapshot_id)
@@ -470,6 +531,7 @@ class ExperimentService:
         row.result_summary = summary
         row.limitations = list(dict.fromkeys(limitations))
         row.result_data = {
+            **row.result_data,
             "groups": groups,
             "absolute_delta": delta,
             "percent_delta": percent,

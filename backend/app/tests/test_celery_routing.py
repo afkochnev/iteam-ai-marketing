@@ -10,6 +10,7 @@ from celery import Celery
 from app.api import publications as publication_api
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE, AI_ORCHESTRATION_QUEUE
 from app.models.agent_run import AgentRunStatus
 from app.models.content import ContentChannel
 from app.models.publication import PublicationStatus
@@ -76,20 +77,21 @@ def assert_message(app, task_name, expected_queue, *, options=None):
 @pytest.mark.parametrize(
     ("task_name", "queue"),
     [
-        ("execute_agent_run", "ai"),
-        ("generate_feedback_analysis", "ai"),
-        ("generate_publication_plan", "ai"),
-        ("generate_campaign_illustration", "ai"),
-        ("recover_stale_creative_generation", "ai_control"),
+        ("execute_agent_run", AI_EXECUTION_QUEUE),
+        ("generate_feedback_analysis", AI_EXECUTION_QUEUE),
+        ("generate_publication_plan", AI_EXECUTION_QUEUE),
+        ("generate_campaign_illustration", AI_EXECUTION_QUEUE),
+        ("recover_stale_creative_generation", AI_ORCHESTRATION_QUEUE),
         ("publish_telegram_publication", "publication"),
         ("publish_vk_publication", "publication"),
         ("dispatch_due_publications", "publication_control"),
         ("sync_publication_metrics", "provider_metrics"),
         ("advance_marketing_experiments", "marketing_experiments"),
         ("sync_recent_publication_metrics", "provider_metrics"),
-        ("index_knowledge_item", "ai"),
-        ("dispatch_ready_tasks", "ai_control"),
-        ("recover_stuck_ai_tasks", "ai_control"),
+        ("index_knowledge_item", AI_EXECUTION_QUEUE),
+        ("dispatch_ready_tasks", AI_ORCHESTRATION_QUEUE),
+        ("discover_performance_analyses", AI_ORCHESTRATION_QUEUE),
+        ("recover_stuck_ai_tasks", AI_ORCHESTRATION_QUEUE),
         ("recover_stuck_publications", "publication_control"),
         ("recover_stuck_tasks", "unrouted"),
         ("unknown_business_task", "unrouted"),
@@ -101,15 +103,15 @@ def test_published_message_routing(broker_app, task_name, queue):
 
 def test_explicit_isolated_queue_overrides_normal_ai_route(broker_app):
     assert_message(
-        broker_app, "execute_agent_run", "ai_live_test", options={"queue": "ai_live_test"}
+        broker_app, "execute_agent_run", AI_ISOLATED_QUEUE, options={"queue": AI_ISOLATED_QUEUE}
     )
 
 
 def test_declared_queues_exclude_legacy_default():
     assert {queue.name for queue in celery_app.conf.task_queues} == {
-        "ai",
-        "ai_control",
-        "ai_live_test",
+        AI_EXECUTION_QUEUE,
+        AI_ORCHESTRATION_QUEUE,
+        AI_ISOLATED_QUEUE,
         "publication",
         "publication_control",
         "provider_metrics",
@@ -118,17 +120,19 @@ def test_declared_queues_exclude_legacy_default():
     }
 
 
-def test_worker_cannot_select_the_legacy_metrics_queue(broker_app):
-    with pytest.raises(KeyError, match="metrics"):
-        broker_app.amqp.queues.select(["metrics"])
+@pytest.mark.parametrize("legacy_queue", ["metrics", "ai", "ai_control", "ai_live_test"])
+def test_worker_cannot_select_a_legacy_queue(broker_app, legacy_queue):
+    with pytest.raises(KeyError, match=legacy_queue):
+        broker_app.amqp.queues.select([legacy_queue])
 
 
 @pytest.mark.parametrize(
     ("role", "entry_name", "expected_queue"),
     [
-        ("ai", "dispatch-ready-ai-tasks", "ai_control"),
-        ("ai", "recover-stuck-ai-tasks", "ai_control"),
-        ("ai", "recover-stale-creative-generation", "ai_control"),
+        ("ai", "dispatch-ready-ai-tasks", AI_ORCHESTRATION_QUEUE),
+        ("ai", "discover-performance-analyses", AI_ORCHESTRATION_QUEUE),
+        ("ai", "recover-stuck-ai-tasks", AI_ORCHESTRATION_QUEUE),
+        ("ai", "recover-stale-creative-generation", AI_ORCHESTRATION_QUEUE),
         ("publication", "dispatch-due-publications", "publication_control"),
         ("publication", "recover-stuck-publications", "publication_control"),
         ("publication", "sync-recent-publication-metrics", "provider_metrics"),
@@ -136,7 +140,9 @@ def test_worker_cannot_select_the_legacy_metrics_queue(broker_app):
     ],
 )
 def test_beat_uses_explicit_queue(broker_app, role, entry_name, expected_queue):
-    config = settings.model_copy(update={"metrics_sync_enabled": True})
+    config = settings.model_copy(
+        update={"metrics_sync_enabled": True, "ai_automation_enabled": True}
+    )
     entry = build_beat_schedule(role, config)[entry_name]
     assert entry["options"]["queue"] == expected_queue
     assert_message(broker_app, entry["task"], expected_queue, options=entry["options"])
@@ -159,7 +165,9 @@ async def test_agent_enqueue_and_retry_keep_queue_and_job_id(monkeypatch, isolat
     monkeypatch.setattr(agent_worker.execute_agent_run, "apply_async", enqueue)
     assert await service.enqueue(run, countdown=countdown) is run
     enqueue.assert_called_once_with(
-        args=[str(run.id)], queue="ai_live_test" if isolated else "ai", countdown=countdown
+        args=[str(run.id)],
+        queue=AI_ISOLATED_QUEUE if isolated else AI_EXECUTION_QUEUE,
+        countdown=countdown,
     )
     service.repository.update.assert_awaited_once_with(run, {"queue_job_id": "queue-job"})
     session.commit.assert_awaited_once()
@@ -286,7 +294,7 @@ async def test_knowledge_enqueue_explicitly_uses_ai(monkeypatch):
     enqueue = Mock()
     monkeypatch.setattr(index_knowledge_item, "apply_async", enqueue)
     assert await service.enqueue_indexing(item) is item
-    enqueue.assert_called_once_with(args=[str(item.id)], queue="ai")
+    enqueue.assert_called_once_with(args=[str(item.id)], queue=AI_EXECUTION_QUEUE)
 
 
 async def test_metrics_api_routes_on_demand_sync_with_automatic_sync_disabled(monkeypatch):
@@ -328,8 +336,8 @@ def test_production_workers_consume_only_current_work_queues():
         worker_queues.append(queues)
     assert worker_queues, "No production Celery worker found"
     assert set.union(*worker_queues) == {
-        "ai",
-        "ai_control",
+        AI_EXECUTION_QUEUE,
+        AI_ORCHESTRATION_QUEUE,
         "publication",
         "publication_control",
         "provider_metrics",

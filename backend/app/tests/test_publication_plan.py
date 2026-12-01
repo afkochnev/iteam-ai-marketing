@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.database import async_session_factory, engine
 from app.core.errors import AppError
 from app.models.activity import ActivityLog
+from app.models.agent import Agent, AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import Approval, ApprovalObjectType, ApprovalStatus
 from app.models.content import (
@@ -21,6 +22,7 @@ from app.models.content import (
     ContentType,
     ContentVersion,
 )
+from app.models.marketing_feedback import FeedbackAnalysisStatus, MarketingFeedbackAnalysis
 from app.models.publication_plan import (
     PublicationPlan,
     PublicationPlanItem,
@@ -289,11 +291,15 @@ async def _planner_fixture(
     )
     session.add(article)
     await session.flush()
+    article_text = (
+        "Команда сохраняет стратегические приоритеты, когда у каждого решения есть владелец, "
+        "срок и регулярный обзор выполнения, связанный с повседневной операционной работой."
+    )
     version = ContentVersion(
         content_item_id=article.id,
         version_number=1,
-        content="Текст статьи",
-        structured_content={"title": article.title, "body": "Текст статьи"},
+        content=article_text,
+        structured_content={"title": article.title, "body": article_text},
         created_by_agent_id=task.assigned_agent_id,
     )
     session.add(version)
@@ -359,6 +365,105 @@ async def _planner_fixture(
     session.add(plan)
     await session.commit()
     return run, plan, version
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("with_feedback", [False, True])
+async def test_planner_generation_freezes_accepted_feedback_for_worker(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, with_feedback: bool
+) -> None:
+    source_run, _, version = await _planner_fixture(db_session)
+    user = await db_session.scalar(select(User))
+    assert user is not None
+    db_session.add(
+        Agent(
+            name="Marketing Director",
+            slug="marketing_director",
+            role="marketing_director",
+            system_prompt="Propose a plan.",
+            model="test-model",
+            status=AgentStatus.ACTIVE,
+            autonomy_level=3,
+            settings={},
+        )
+    )
+    analysis = None
+    if with_feedback:
+        analysis = MarketingFeedbackAnalysis(
+            campaign_id=source_run.campaign_id,
+            status=FeedbackAnalysisStatus.ACCEPTED,
+            strategy_version=1,
+            summary="Frozen accepted summary",
+            input_snapshot={"campaign_kpis": [], "data_quality": {"publications_with_metrics": 1}},
+            findings=[{"observation": "Frozen observed result"}],
+            interpretations=[{"interpretation": "Frozen bounded interpretation"}],
+            recommendations=[{"recommendation": "Frozen specific recommendation"}],
+            experiment_ideas=[],
+            limitations=["Frozen evidence limitation"],
+        )
+        db_session.add(analysis)
+    await db_session.flush()
+    plan = await PublicationPlanService(db_session).queue_generation(
+        source_run.campaign_id,
+        user,
+        PublicationPlanGenerateRequest(
+            planning_horizon_start=datetime(2026, 10, 1, tzinfo=UTC),
+            planning_horizon_end=datetime(2026, 10, 14, tzinfo=UTC),
+            channels=[ContentChannel.TELEGRAM],
+            total_items=1,
+            feedback_analysis_id=analysis.id if analysis else None,
+        ),
+        commit=False,
+    )
+    await db_session.commit()
+    run = await db_session.get(AgentRun, plan.generated_by_agent_run_id)
+    assert run is not None
+    snapshot = run.input_data["publication_plan_snapshot"]
+    if analysis:
+        frozen = snapshot["accepted_feedback_analysis"]
+        assert frozen["analysis_id"] == str(analysis.id)
+        assert frozen["status"] == "ACCEPTED"
+        assert frozen["summary"] == "Frozen accepted summary"
+        assert frozen["findings"] == [{"observation": "Frozen observed result"}]
+        assert frozen["interpretations"] == [{"interpretation": "Frozen bounded interpretation"}]
+        assert frozen["recommendations"] == [{"recommendation": "Frozen specific recommendation"}]
+        assert frozen["input_snapshot"] == analysis.input_snapshot
+        analysis.summary = "Later source mutation must not reach planner"
+        analysis.recommendations = [{"recommendation": "Later recommendation"}]
+        await db_session.commit()
+    else:
+        assert snapshot["feedback_analysis_id"] is None
+        assert "accepted_feedback_analysis" not in snapshot
+    calls: list[str] = []
+
+    class FakeClient:
+        async def close(self) -> None:
+            return None
+
+    async def fake_run(_agent, prompt, **_kwargs):
+        calls.append(prompt)
+        return SimpleNamespace(final_output=_planner_result(version.id))
+
+    monkeypatch.setattr(publication_plan_worker, "AsyncOpenAI", lambda **_kwargs: FakeClient())
+    monkeypatch.setattr(
+        publication_plan_worker,
+        "create_worker_session_factory",
+        lambda: (engine, async_session_factory),
+    )
+    monkeypatch.setattr(
+        publication_plan_worker, "OpenAIResponsesModel", lambda *args, **kwargs: object()
+    )
+    monkeypatch.setattr(publication_plan_worker.Runner, "run", fake_run)
+    monkeypatch.setattr(publication_plan_worker.settings, "openai_api_key", "test")
+    await publication_plan_worker._run(run.id)
+    assert len(calls) == 1
+    if with_feedback:
+        assert "Frozen accepted summary" in calls[0]
+        assert "Frozen specific recommendation" in calls[0]
+        assert "Later source mutation" not in calls[0]
+        assert "Later recommendation" not in calls[0]
+    else:
+        assert "accepted_feedback_analysis" not in calls[0]
 
 
 @pytest.mark.integration

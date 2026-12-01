@@ -139,7 +139,7 @@ async def test_persisted_before_enqueue_and_ai_queue(db_session, chat, monkeypat
     monkeypatch.setattr(chat.service, "_enqueue", verify)
     result = await turn(chat)
     assert result.assistant_message.status is Status.PENDING
-    assert chat.calls[0]["queue"] == "ai"
+    assert chat.calls[0]["queue"] == "ai_execution"
     run = await db_session.get(AgentRun, result.assistant_message.agent_run_id)
     assert chat.calls[0]["args"] == [str(run.id)]
     assert run.prompt_snapshot == CHAT_PROMPT
