@@ -94,11 +94,12 @@ def main() -> int:
         "TELEGRAM_METRICS_PEER",
         "TELEGRAM_METRICS_CHAT_ID",
         "STUDIO_WORDPRESS_URL",
-        "STUDIO_WORDPRESS_AUTHOR_ID",
         "STUDIO_WORDPRESS_CREDENTIALS_FILE",
         "STUDIO_WORDPRESS_PRODUCTION_CREDENTIALS_FILE",
     ):
         environment[key] = ""
+    # This optional integer has no empty-string normalizer; absence means None.
+    environment.pop("STUDIO_WORDPRESS_AUTHOR_ID", None)
     for key in (
         "TELEGRAM_PUBLISHING_ENABLED",
         "VK_PUBLISHING_ENABLED",
