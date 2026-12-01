@@ -1,0 +1,74 @@
+name: Browser E2E
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic-browser-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: iteam_browser_ci
+          POSTGRES_USER: browser_ci
+          POSTGRES_PASSWORD: browser-ci-only-ephemeral
+        ports:
+          - 15434:5432
+        options: >-
+          --health-cmd "pg_isready -U browser_ci -d iteam_browser_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 16384:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          python -m pip install -r backend/requirements.lock
+          npm --prefix frontend ci --no-audit --no-fund
+          npm --prefix e2e ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+      - name: Network guard safety tests
+        run: node --test e2e/unit/read-only.test.mjs
+      - name: Real frontend and API on deterministic isolated fixtures
+        run: python scripts/acceptance/run_browser_ci.py
+      - name: Upload safe browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deterministic-browser-e2e-evidence
+          if-no-files-found: warn
+          path: |
+            .browser-e2e-artifacts/ci-summary.json
+            .browser-e2e-artifacts/fixture.json
+            .browser-e2e-artifacts/results/browser-acceptance.json
+            .browser-e2e-artifacts/results/normal-ui-login.json
+            .browser-e2e-artifacts/results/setup-error.json
+            .browser-e2e-artifacts/results/setup-progress.json
+            .browser-e2e-artifacts/results/*.png

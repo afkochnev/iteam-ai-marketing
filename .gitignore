@@ -24,3 +24,10 @@ frontend/tsconfig.tsbuildinfo
 *.log
 
 /frontend/node_modules
+
+# Browser tests have a separate dependency/runtime environment.
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/.auth/
+.browser-e2e-artifacts/
