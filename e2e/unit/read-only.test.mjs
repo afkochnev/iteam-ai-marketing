@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import fs from 'node:fs/promises';
+import vm from 'node:vm';
 import { createReadOnlyPolicy, installReadOnlyGuard } from '../lib/read-only.mjs';
+import { readOnlyBrowserGet, safeAcceptanceError } from '../lib/browser-read.mjs';
 
 const ID = '96ff146e-50ae-4168-8cd7-ca111a3517c5';
 const options = { frontendURL: 'http://localhost:3000/', apiURL: 'http://localhost:8000/api/v1' };
@@ -172,4 +175,125 @@ test('an abort error cannot turn a denied request into a continued request', asy
   request.abort = async () => { throw new Error('test abort failed'); };
   await assert.rejects(() => context.routeHandler(request), /abort failed/u);
   assert.equal(request.continued, 0);
+});
+
+// Execute the actual browser callback in an isolated JS realm, with no network.
+function pageWithFetch(fetch) {
+  return {
+    async evaluate(callback, argument) {
+      return vm.runInNewContext(`(${callback.toString()})(argument)`, {
+        argument, fetch, AbortController, setTimeout, clearTimeout,
+      });
+    },
+  };
+}
+
+const cookieSentinel = 'SYNTHETIC_COOKIE_MUST_NEVER_REACH_REPORTS';
+const unsafeFailure = () => new Error(`Request timed out\nCall log:\n  - Cookie: session=${cookieSentinel}`);
+
+test('API reads use browser GET with normal cookies and no explicit credentials', async () => {
+  const data = { is_active: true, role: 'ADMIN' };
+  let fetched = false;
+  const page = pageWithFetch(async (url, init) => {
+    fetched = true;
+    assert.equal(url, endpoint('/auth/me'));
+    assert.equal(init.method, 'GET');
+    assert.equal(init.credentials, 'include');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.cache, 'no-store');
+    assert.equal(init.mode, 'cors');
+    assert.equal(init.headers, undefined);
+    assert.equal(init.body, undefined);
+    assert.ok(init.signal instanceof AbortSignal);
+    return { status: 200, json: async () => data };
+  });
+  assert.deepEqual(await readOnlyBrowserGet(page, policy(), endpoint('/auth/me')), data);
+  assert.equal(fetched, true);
+});
+
+test('unapproved browser API reads never invoke the browser', async () => {
+  let evaluated = false;
+  const page = { async evaluate() { evaluated = true; } };
+  await assert.rejects(() => readOnlyBrowserGet(page, policy(), endpoint('/marketing-conversations')), {
+    message: 'API_READ_OUTSIDE_ALLOWLIST',
+  });
+  assert.equal(evaluated, false);
+});
+
+test('browser fetch and SDK transport failures cannot expose Cookie call logs', async () => {
+  const pages = [
+    pageWithFetch(async () => { throw unsafeFailure(); }),
+    { async evaluate() { throw unsafeFailure(); } },
+  ];
+  for (const page of pages) {
+    try {
+      await readOnlyBrowserGet(page, policy(), endpoint('/auth/me'));
+      assert.fail('transport failure should reject');
+    } catch (error) {
+      assert.equal(error.message, 'API_READ_TRANSPORT_FAILED');
+      assert.equal(error.cause, undefined);
+      const report = { status: 'FAIL', error: safeAcceptanceError(error) };
+      const finalError = new Error(report.error);
+      const evidence = JSON.stringify(report) + finalError.stack;
+      assert.equal(evidence.includes(cookieSentinel), false);
+      assert.doesNotMatch(evidence, /Cookie|Call log/iu);
+    }
+  }
+});
+
+test('HTTP failures preserve only a bounded status and never read response bodies', async () => {
+  let bodyRead = false;
+  const page = pageWithFetch(async () => ({ status: 401, json: async () => {
+    bodyRead = true;
+    throw unsafeFailure();
+  } }));
+  await assert.rejects(() => readOnlyBrowserGet(page, policy(), endpoint('/auth/me')), error => {
+    assert.equal(safeAcceptanceError(error), 'API_READ_HTTP_401');
+    assert.equal(error.cause, undefined);
+    return true;
+  });
+  assert.equal(bodyRead, false);
+});
+
+test('JSON parsing failures retain no raw error or response text', async () => {
+  const page = pageWithFetch(async () => ({ status: 200, json: async () => { throw unsafeFailure(); } }));
+  await assert.rejects(() => readOnlyBrowserGet(page, policy(), endpoint('/auth/me')), error => {
+    assert.equal(safeAcceptanceError(error), 'API_READ_JSON_FAILED');
+    assert.equal(error.stack.includes(cookieSentinel), false);
+    return true;
+  });
+});
+
+test('browser fetch timeout is bounded and returns a fixed transport error', async () => {
+  const page = pageWithFetch(async (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(unsafeFailure()), { once: true });
+  }));
+  await assert.rejects(() => readOnlyBrowserGet(page, policy(), endpoint('/auth/me'), { timeoutMs: 1 }), {
+    message: 'API_READ_TRANSPORT_FAILED',
+  });
+  for (const timeoutMs of [0, -1, 45001, Infinity, '20000']) {
+    await assert.rejects(() => readOnlyBrowserGet(page, policy(), endpoint('/auth/me'), { timeoutMs }), {
+      message: 'API_READ_INVALID_TIMEOUT',
+    });
+  }
+});
+
+test('acceptance catch reports only registered safe codes for arbitrary failures', () => {
+  for (const error of [unsafeFailure(), { message: cookieSentinel }, cookieSentinel, null, undefined]) {
+    const report = { status: 'FAIL', error: safeAcceptanceError(error) };
+    assert.equal(report.error, 'BROWSER_ACCEPTANCE_FAILED');
+    assert.equal(JSON.stringify(report).includes(cookieSentinel), false);
+  }
+  // Error text is never consulted, including custom getters from SDK failures.
+  assert.equal(safeAcceptanceError({ get message() { throw unsafeFailure(); } }), 'BROWSER_ACCEPTANCE_FAILED');
+});
+
+test('Test runner specs cannot reintroduce APIRequestContext or raw error messages', async () => {
+  const specs = new URL('../specs/', import.meta.url);
+  for (const file of await fs.readdir(specs)) {
+    if (!file.endsWith('.mjs')) continue;
+    const source = await fs.readFile(new URL(file, specs), 'utf8');
+    assert.doesNotMatch(source, /\bAPIRequestContext\b|\bcontext\s*\.\s*request\b|\.\s*request\s*\.\s*(?:get|fetch|post|put|patch|delete)\s*\(/u, file);
+    assert.doesNotMatch(source, /\berror\s*\.\s*message\b/u, file);
+  }
 });

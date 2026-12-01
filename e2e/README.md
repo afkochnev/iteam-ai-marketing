@@ -38,6 +38,8 @@ Set `ITEAM_E2E_ISOLATED=1`, loopback frontend/API origins on ports different fro
 
 The current Windows acceptance stand supplies these variables in memory through `ai-analytics-browser-lab.py run -- node <absolute path to e2e/scripts/run.mjs>`. Its servers use separate PostgreSQL/Redis and have no publication/model credentials or automatic workers. The portable CI fixture/workflow is described under `scripts/acceptance` and `.github/workflows/browser-e2e.yml`; CI data is explicitly deterministic and does not stand in for the separately recorded real-model acceptance.
 
+Authenticated API evidence inside the test runner uses browser `fetch` with the same normal cookies and read-only network guard. Transport, HTTP and JSON errors retain only fixed safe codes; SDK errors and call logs are not copied into reports. Regression checks use a synthetic cookie marker to verify failure diagnostics cannot retain it.
+
 ## Assertions and artifacts
 
 - Exact rendered publication/content-version bindings and per-cell measurements are compared with the response actually used by the browser.

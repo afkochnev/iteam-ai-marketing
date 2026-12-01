@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { installReadOnlyGuard, createReadOnlyPolicy } from '../lib/read-only.mjs';
+import { readOnlyBrowserGet, safeAcceptanceError } from '../lib/browser-read.mjs';
 
 const frontendURL = process.env.ITEAM_E2E_FRONTEND_URL || 'http://localhost:3000';
 const apiURL = process.env.ITEAM_E2E_API_URL || 'http://localhost:8000/api/v1';
@@ -41,11 +42,7 @@ test('real browser: Results metrics, evidence, KPI, filters and analytics', asyn
   };
   const apiGet = async relative => {
     const url = `${apiURL.replace(/\/$/, '')}${relative}`;
-    const allowed = policy.classify(url, 'GET');
-    if (!allowed) throw new Error('API_READ_OUTSIDE_ALLOWLIST');
-    const response = await context.request.get(url);
-    expect(response.status(), `GET ${new URL(url).pathname}`).toBe(200);
-    return response.json();
+    return readOnlyBrowserGet(page, policy, url);
   };
   const waitPerformance = () => page.waitForResponse(response => {
     const url = new URL(response.url());
@@ -227,8 +224,7 @@ test('real browser: Results metrics, evidence, KPI, filters and analytics', asyn
     await fs.writeFile(path.join(output, 'rendered-page-text.txt'), await page.locator('body').innerText());
   } catch (error) {
     report.status = 'FAIL';
-    let message = error instanceof Error ? error.message : 'BROWSER_ACCEPTANCE_FAILED';
-    for (const secret of [process.env.ITEAM_E2E_PASSWORD, process.env.ITEAM_E2E_EMAIL]) if (secret) message = message.replaceAll(secret, '[REDACTED]');
+    const message = safeAcceptanceError(error);
     report.error = message;
     if (!page.url().includes('/login')) await saveShot('failure-after-authentication').catch(() => {});
     throw new Error(message);
