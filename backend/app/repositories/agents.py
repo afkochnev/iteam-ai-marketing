@@ -22,7 +22,9 @@ class AgentRepository:
             (Agent.slug == "marketing_analyst", 5),
             else_=99,
         )
-        result = await self.session.execute(select(Agent).order_by(position, Agent.name))
+        result = await self.session.execute(
+            select(Agent).options(selectinload(Agent.tools)).order_by(position, Agent.name)
+        )
         return list(result.scalars().all())
 
     async def get_by_id(self, agent_id: UUID, *, with_tools: bool = False) -> Agent | None:

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { agentsApi, type AgentListItem } from "@/lib/api";
 import { agentDisplayName } from "@/lib/agents";
+import { AgentCapabilitiesView } from "@/components/agent-capabilities";
 
 export default function AgentsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -28,6 +29,7 @@ export default function AgentsPage() {
     {agents.length === 0 ? <p>Агенты пока не созданы.</p> : <div className="agent-grid">{agents.map((agent) =>
       <Link className="agent-card" href={`/agents/${agent.id}`} key={agent.id}>
         <h2>{agentDisplayName(agent.slug, agent.name)}</h2><p>{agent.name}</p><p>{agent.description}</p>
+        <AgentCapabilitiesView contract={agent.capabilities} compact />
         <dl><div><dt>Статус</dt><dd>{agent.status === "ACTIVE" ? "Активен" : "Неактивен"}</dd></div>
           <div><dt>Автономность</dt><dd>{agent.autonomy_level}</dd></div><div><dt>Модель</dt><dd>{agent.model ?? "Модель по умолчанию"}</dd></div></dl>
       </Link>)}</div>}

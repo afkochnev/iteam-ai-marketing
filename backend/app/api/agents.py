@@ -10,6 +10,7 @@ from app.schemas.agent import (
     AgentToolUpdate,
     AgentUpdate,
 )
+from app.services.agent_capabilities import detail_response, list_response, tool_response
 from app.services.agent_service import AgentService
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -19,16 +20,14 @@ router = APIRouter(prefix="/agents", tags=["agents"])
 async def list_agents(
     _current_user: CurrentUser, session: SessionDependency
 ) -> list[AgentListItem]:
-    return [
-        AgentListItem.model_validate(agent) for agent in await AgentService(session).list_agents()
-    ]
+    return [list_response(agent) for agent in await AgentService(session).list_agents()]
 
 
 @router.get("/{agent_id}", response_model=AgentResponse)
 async def get_agent(
     agent_id: UUID, _current_user: CurrentUser, session: SessionDependency
 ) -> AgentResponse:
-    return AgentResponse.model_validate(await AgentService(session).get_agent(agent_id))
+    return detail_response(await AgentService(session).get_agent(agent_id))
 
 
 @router.patch("/{agent_id}", response_model=AgentResponse)
@@ -38,7 +37,7 @@ async def update_agent(
     session: SessionDependency,
     _admin: AdminUser,
 ) -> AgentResponse:
-    return AgentResponse.model_validate(await AgentService(session).update_agent(agent_id, payload))
+    return detail_response(await AgentService(session).update_agent(agent_id, payload))
 
 
 @router.patch("/{agent_id}/tools/{tool_id}", response_model=AgentToolResponse)
@@ -49,6 +48,6 @@ async def update_agent_tool(
     session: SessionDependency,
     _admin: AdminUser,
 ) -> AgentToolResponse:
-    return AgentToolResponse.model_validate(
-        await AgentService(session).update_tool(agent_id, tool_id, payload)
-    )
+    service = AgentService(session)
+    tool = await service.update_tool(agent_id, tool_id, payload)
+    return tool_response(await service.get_agent(agent_id), tool)

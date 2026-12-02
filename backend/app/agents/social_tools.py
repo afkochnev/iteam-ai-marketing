@@ -9,7 +9,7 @@ from agents import RunContextWrapper, function_tool
 from sqlalchemy import select
 
 from app.agents.factory import AgentRuntimeContext
-from app.agents.tool_registry import tool_registry
+from app.agents.tool_registry import ToolCapability, tool_registry
 from app.core.database import async_session_factory
 from app.core.errors import AppError
 from app.models.agent_run import ToolCall, ToolCallStatus
@@ -129,4 +129,11 @@ async def read_content_version(
             raise
 
 
-tool_registry.register("read_content_version", read_content_version)
+tool_registry.register(
+    "read_content_version",
+    read_content_version,
+    capability=ToolCapability(
+        "Read an authorized source article version",
+        ("non_archived_article_version", "allowed_content_version_ids", "run_context"),
+    ),
+)

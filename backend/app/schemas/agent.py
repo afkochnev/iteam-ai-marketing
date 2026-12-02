@@ -1,10 +1,44 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.agent import AgentRole, AgentSlug, AgentStatus
+
+
+class AgentToolCapability(BaseModel):
+    implemented: bool
+    availability: Literal[
+        "CONTEXT_REQUIRED", "NOT_IMPLEMENTED", "DISABLED", "AGENT_INACTIVE", "NOT_USED_BY_WORKFLOW"
+    ]
+    description: str | None
+    workflow_keys: list[str]
+    requirements: list[str]
+
+
+class AgentWorkflowResponse(BaseModel):
+    key: str
+    task_type: str
+    description: str
+    executor: str
+    sdk_tools: list[str]
+    unavailable_tools: list[str]
+    requirements: list[str]
+    result_effects: list[str]
+
+
+class AgentCapabilityContract(BaseModel):
+    version: Literal[1] = 1
+    availability: Literal["CONTEXT_REQUIRED", "AGENT_INACTIVE"]
+    credential_readiness: Literal["NOT_OBSERVED"] = "NOT_OBSERVED"
+    requirements: list[str]
+    workflows: list[AgentWorkflowResponse]
+    legacy_manual_sdk_tools: list[str]
+    tool_approval_enforcement: Literal["LEGACY_METADATA"] = "LEGACY_METADATA"
+    external_publication: Literal["SEPARATE_APPROVAL_AND_EXECUTOR"] = (
+        "SEPARATE_APPROVAL_AND_EXECUTOR"
+    )
 
 
 class AgentToolResponse(BaseModel):
@@ -14,6 +48,7 @@ class AgentToolResponse(BaseModel):
     is_enabled: bool
     requires_approval: bool
     settings: dict[str, Any]
+    capability: AgentToolCapability | None = None
 
 
 class AgentListItem(BaseModel):
@@ -26,6 +61,7 @@ class AgentListItem(BaseModel):
     model: str | None
     status: AgentStatus
     autonomy_level: int
+    capabilities: AgentCapabilityContract | None = None
 
 
 class AgentResponse(AgentListItem):
