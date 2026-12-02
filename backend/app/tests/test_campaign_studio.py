@@ -729,10 +729,15 @@ async def test_wordpress_0039_upgrade_preserves_existing_publication(
     target = "20261128_0041"
     # Exercise exact migrations on the fixture connection. Its rollback contains
     # both the PostgreSQL DDL and the records, even if an assertion fails.
-    assert await db_session.scalar(text("SELECT version_num FROM alembic_version")) == target
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).resolve().parents[2] / "alembic"))
     scripts = ScriptDirectory.from_config(config)
+    # The checkout may contain newer, independent migrations. Keep the exact
+    # historical WordPress steps below while requiring a fully upgraded fixture.
+    assert (
+        await db_session.scalar(text("SELECT version_num FROM alembic_version"))
+        == scripts.get_current_head()
+    )
     schedule_script = scripts.get_revision(schedule)
     target_script = scripts.get_revision(target)
     assert schedule_script is not None and schedule_script.down_revision == source
