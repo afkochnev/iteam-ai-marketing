@@ -347,10 +347,12 @@ class FeedbackService:
         automatic: bool = False,
     ) -> MarketingFeedbackAnalysis | None:
         self.prepared_new = False
+        # Serialize discovery without blocking audit FK KEY SHARE checks. A
+        # new task can itself wait on an executing analyst's Agent FK lock.
         campaign = await self.session.scalar(
             select(Campaign)
             .where(Campaign.id == campaign_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         )
         if campaign is None:
@@ -475,26 +477,52 @@ class FeedbackService:
         return row
 
     async def retry_analysis(self, analysis_id: UUID) -> MarketingFeedbackAnalysis:
-        # Campaign first, matching preparation/review lock ordering.
-        original = await self.session.get(MarketingFeedbackAnalysis, analysis_id)
+        # Read only identities before locking. Match campaign-first review and
+        # the worker's Task -> Run -> Agent -> Analysis order; never hold an
+        # Analysis lock while waiting for the worker's Task lock.
+        original = (
+            await self.session.execute(
+                select(
+                    MarketingFeedbackAnalysis.campaign_id,
+                    MarketingFeedbackAnalysis.task_id,
+                ).where(MarketingFeedbackAnalysis.id == analysis_id)
+            )
+        ).one_or_none()
         if original is None:
             raise AppError("FEEDBACK_ANALYSIS_NOT_FOUND", "Анализ не найден.", 404)
-        campaign = await self.session.get(Campaign, original.campaign_id, with_for_update=True)
+        # FOR NO KEY UPDATE still serializes archive/status changes, while
+        # allowing the worker's ActivityLog foreign-key KEY SHARE check.
+        campaign = await self.session.get(
+            Campaign,
+            original.campaign_id,
+            with_for_update={"key_share": True},
+            populate_existing=True,
+        )
         if campaign is None or campaign.status is CampaignStatus.ARCHIVED:
             raise AppError(
                 "CAMPAIGN_ARCHIVED", "Архивная кампания доступна только для чтения.", 409
             )
+        task = (
+            await self.session.get(
+                Task, original.task_id, with_for_update=True, populate_existing=True
+            )
+            if original.task_id
+            else None
+        )
         row = await self.session.scalar(
             select(MarketingFeedbackAnalysis)
             .where(MarketingFeedbackAnalysis.id == analysis_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        assert row is not None
-        task = (
-            await self.session.get(Task, row.task_id, with_for_update=True) if row.task_id else None
-        )
-        if task is None or task.task_type is not TaskType.ANALYZE_PERFORMANCE:
+        if (
+            row is None
+            or task is None
+            or row.campaign_id != campaign.id
+            or task.campaign_id != row.campaign_id
+            or task.id != row.task_id
+            or task.task_type is not TaskType.ANALYZE_PERFORMANCE
+        ):
             raise AppError("ANALYSIS_TASK_NOT_FOUND", "Задача анализа не найдена.", 409)
         if row.status is FeedbackAnalysisStatus.DRAFT and (
             task.status is TaskStatus.READY or task.retry_count > 0
@@ -591,7 +619,14 @@ class FeedbackService:
         original = await self.session.get(MarketingFeedbackAnalysis, analysis_id)
         if original is None:
             raise AppError("FEEDBACK_ANALYSIS_NOT_FOUND", "Анализ не найден.", 404)
-        campaign = await self.session.get(Campaign, original.campaign_id, with_for_update=True)
+        # Review can wait on a worker-held Analysis. Its parent lock must allow
+        # that worker to insert an audit record referencing the same campaign.
+        campaign = await self.session.get(
+            Campaign,
+            original.campaign_id,
+            with_for_update={"key_share": True},
+            populate_existing=True,
+        )
         if campaign is None or campaign.status is CampaignStatus.ARCHIVED:
             raise AppError(
                 "CAMPAIGN_ARCHIVED", "Архивная кампания доступна только для чтения.", 409
