@@ -36,7 +36,7 @@ export function AgentCapabilitiesView({ contract, compact = false }: { contract?
     <p>{contract.availability === "AGENT_INACTIVE" ? "Исполнение отключено: агент неактивен." : "Функции доступны при выполнении условий задачи."}</p>
     <ul>{contract.workflows.map((workflow) => <li key={workflow.key}>{workflow.description}
       {workflow.unavailable_tools.length > 0 && <p>Запуск заблокирован без инструментов: {workflow.unavailable_tools.join(", ")}.</p>}
-      {!compact && <><p>SDK-инструменты: {workflow.sdk_tools.join(", ") || "не используются; работа по снимку контекста"}.</p>
+      {!compact && <><p>SDK-инструменты: {workflow.sdk_tools.join(", ") || (workflow.unavailable_tools.length > 0 ? "недоступны в текущей конфигурации" : "не используются; работа по снимку контекста")}.</p>
         <p>Условия: {workflow.requirements.map((code) => requirements[code] ?? code).join("; ")}.</p></>}
     </li>)}</ul>
     {!compact && <><p>Это контракт исполнителя. Наличие его учётных данных и heartbeat здесь не проверяется.</p>

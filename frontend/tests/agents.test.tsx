@@ -136,6 +136,8 @@ describe("Agents UI", () => {
     render(<AgentDetailsPage />);
     fireEvent.click(await screen.findByLabelText("Включён"));
     expect(await screen.findByText(/Запуск заблокирован без инструментов: read_knowledge_pack/)).toBeInTheDocument();
+    expect(screen.getByText(/SDK-инструменты: недоступны в текущей конфигурации/)).toBeInTheDocument();
+    expect(screen.queryByText(/SDK-инструменты: не используются; работа по снимку контекста/)).not.toBeInTheDocument();
     expect(get).toHaveBeenCalledTimes(2);
   });
 
