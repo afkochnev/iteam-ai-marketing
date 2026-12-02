@@ -1,6 +1,7 @@
 """One specialized, evidence-validating execution path for durable analyst tasks."""
 
 import asyncio
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from agents import ModelBehaviorError, OpenAIResponsesModel, RunConfig, Runner
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
@@ -17,9 +18,11 @@ from app.core.database import create_async_engine
 from app.core.errors import AppError
 from app.models.agent import Agent, AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.marketing_feedback import FeedbackAnalysisStatus, MarketingFeedbackAnalysis
 from app.models.task import Task, TaskStatus, TaskType
 from app.schemas.feedback import FeedbackAnalystResult
+from app.services.activity_log_service import ActivityLogService
 from app.services.feedback_analysis_validation import (
     classify_feedback_analysis_validation_error,
     feedback_analysis_constraints,
@@ -36,53 +39,138 @@ def generate_feedback_analysis(run_id: str) -> None:
     asyncio.run(_generate(UUID(run_id)))
 
 
+@dataclass(frozen=True)
+class _AnalystContext:
+    run: AgentRun
+    task: Task
+    agent: Agent | None
+    analysis: MarketingFeedbackAnalysis | None
+
+
+async def _locked_context(
+    session: AsyncSession, run_id: UUID, *, claiming: bool
+) -> _AnalystContext | None:
+    task_id = await session.scalar(select(AgentRun.task_id).where(AgentRun.id == run_id))
+    if task_id is None:
+        return None
+    # Match task editing, dispatcher and enqueue. A stale queued delivery must
+    # never lock a run and then wait for the command already held by its editor.
+    task = await session.get(Task, task_id, with_for_update=True, populate_existing=True)
+    if task is None or (claiming and task.status is not TaskStatus.READY):
+        return None
+    run = await session.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
+    if run is None:
+        return None
+    agent = await session.get(Agent, run.agent_id, with_for_update=True, populate_existing=True)
+    analysis = await session.scalar(
+        select(MarketingFeedbackAnalysis)
+        .where(MarketingFeedbackAnalysis.agent_run_id == run.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return _AnalystContext(run, task, agent, analysis)
+
+
+def _is_authorized(context: _AnalystContext, task_status: TaskStatus) -> bool:
+    run, task, agent, analysis = (
+        context.run,
+        context.task,
+        context.agent,
+        context.analysis,
+    )
+    return (
+        task.status is task_status
+        and task.task_type is TaskType.ANALYZE_PERFORMANCE
+        and agent is not None
+        and agent.status is AgentStatus.ACTIVE
+        and agent.slug == "marketing_analyst"
+        and task.assigned_agent_id == run.agent_id == agent.id
+        and analysis is not None
+        and analysis.status is FeedbackAnalysisStatus.DRAFT
+        and analysis.task_id == task.id == run.task_id
+        and analysis.campaign_id == task.campaign_id == run.campaign_id
+        and str(analysis.id) == run.input_data.get("analysis_id")
+        and str(analysis.id) == task.input_data.get("analysis_id")
+        and analysis.evidence_fingerprint == run.input_data.get("evidence_fingerprint")
+        and analysis.evidence_fingerprint == task.input_data.get("evidence_fingerprint")
+        and analysis.input_snapshot == run.input_data.get("feedback_snapshot")
+        and run.input_data.get("executable_tools") == []
+    )
+
+
+async def _reject_authorization(
+    session: AsyncSession, context: _AnalystContext, *, claiming: bool
+) -> None:
+    run, task = context.run, context.task
+    run.status = AgentRunStatus.FAILED if claiming else AgentRunStatus.CANCELLED
+    run.error_code = "ANALYSIS_CLAIM_INVALID" if claiming else "ANALYSIS_AUTHORIZATION_REVOKED"
+    run.error_message = (
+        "Связь задачи и замороженного анализа недействительна."
+        if claiming
+        else "Разрешение на выполнение анализа отозвано."
+    )
+    run.completed_at = datetime.now(UTC)
+    run.output_data = {
+        **(run.output_data or {}),
+        "final_validation_state": run.error_code,
+        "model_request_count": run.request_count,
+    }
+    accounting = dict(run.input_data.get("model_request_accounting") or {})
+    accounting["final_validation_state"] = run.error_code
+    run.input_data = {**run.input_data, "model_request_accounting": accounting}
+    expected_task = TaskStatus.READY if claiming else TaskStatus.IN_PROGRESS
+    if (
+        task.status is expected_task
+        and task.id == run.task_id
+        and task.campaign_id == run.campaign_id
+    ):
+        task.status = TaskStatus.FAILED if claiming else TaskStatus.CANCELLED
+        task.completed_at = run.completed_at
+        task.error_message = run.error_message
+    # There is no CANCELLED analysis state. Mark only an unfinished DRAFT failed;
+    # human ACCEPTED/REJECTED artifacts and terminal task states stay unchanged.
+    await fail_linked_analysis(session, run)
+    await ActivityLogService(session).record(
+        "FEEDBACK_ANALYSIS_AUTHORIZATION_REJECTED",
+        operation_key=f"analysis-authorization-rejected:{run.id}",
+        campaign_id=run.campaign_id,
+        task_id=run.task_id,
+        agent_id=run.agent_id,
+        metadata={"agent_run_id": str(run.id), "error_code": run.error_code},
+    )
+    await session.commit()
+
+
+async def _authorized_context(
+    session: AsyncSession, run_id: UUID, *, claiming: bool = False
+) -> _AnalystContext | None:
+    context = await _locked_context(session, run_id, claiming=claiming)
+    expected_run = AgentRunStatus.QUEUED if claiming else AgentRunStatus.RUNNING
+    if context is None or context.run.status is not expected_run:
+        return None
+    # Recheck the archive boundary before every paid request and final write.
+    # Do not take a campaign lock after Task/Run: review/retry lock it first.
+    campaign = await session.get(Campaign, context.run.campaign_id, populate_existing=True)
+    if campaign is None or campaign.status is CampaignStatus.ARCHIVED:
+        await _reject_authorization(session, context, claiming=claiming)
+        return None
+    expected_task = TaskStatus.READY if claiming else TaskStatus.IN_PROGRESS
+    if not _is_authorized(context, expected_task):
+        await _reject_authorization(session, context, claiming=claiming)
+        return None
+    return context
+
+
 async def _generate(run_id: UUID) -> None:
     loop_engine = create_async_engine(settings.database_url, poolclass=NullPool)
     factory = async_sessionmaker(loop_engine, expire_on_commit=False)
     try:
         async with factory() as session:
-            run = await session.get(AgentRun, run_id, with_for_update=True)
-            if run is None or run.status is not AgentRunStatus.QUEUED:
-                await session.rollback()
+            context = await _authorized_context(session, run_id, claiming=True)
+            if context is None:
                 return
-            task = await session.get(Task, run.task_id, with_for_update=True)
-            analysis = await session.scalar(
-                select(MarketingFeedbackAnalysis)
-                .where(MarketingFeedbackAnalysis.agent_run_id == run.id)
-                .with_for_update()
-            )
-            agent = await session.get(Agent, run.agent_id)
-            if task is None or task.status is not TaskStatus.READY:
-                await session.rollback()
-                return
-            if (
-                task.task_type is not TaskType.ANALYZE_PERFORMANCE
-                or agent is None
-                or agent.status is not AgentStatus.ACTIVE
-                or agent.slug != "marketing_analyst"
-                or task.assigned_agent_id != agent.id
-                or analysis is None
-                or analysis.status is not FeedbackAnalysisStatus.DRAFT
-                or analysis.task_id != task.id
-                or analysis.campaign_id != run.campaign_id
-                or task.campaign_id != run.campaign_id
-                or str(analysis.id) != run.input_data.get("analysis_id")
-                or str(analysis.id) != task.input_data.get("analysis_id")
-                or analysis.evidence_fingerprint != run.input_data.get("evidence_fingerprint")
-                or analysis.evidence_fingerprint != task.input_data.get("evidence_fingerprint")
-                or analysis.input_snapshot != run.input_data.get("feedback_snapshot")
-                or run.input_data.get("executable_tools") != []
-            ):
-                run.status = AgentRunStatus.FAILED
-                run.error_code = "ANALYSIS_CLAIM_INVALID"
-                run.error_message = "Связь задачи и замороженного анализа недействительна."
-                run.completed_at = datetime.now(UTC)
-                task.status = TaskStatus.FAILED
-                task.completed_at = run.completed_at
-                task.error_message = run.error_message
-                await fail_linked_analysis(session, run)
-                await session.commit()
-                return
+            run, task, analysis = context.run, context.task, context.analysis
+            assert analysis is not None
             run.status = AgentRunStatus.RUNNING
             run.started_at = datetime.now(UTC)
             task.status = TaskStatus.IN_PROGRESS
@@ -115,10 +203,10 @@ async def _generate(run_id: UUID) -> None:
                 result = None
                 for attempt in range(2):
                     async with factory() as session:
-                        run = await session.get(AgentRun, run_id, with_for_update=True)
-                        if run is None or run.status is not AgentRunStatus.RUNNING:
-                            await session.rollback()
+                        context = await _authorized_context(session, run_id)
+                        if context is None:
                             return
+                        run = context.run
                         run.request_count = (run.request_count or 0) + 1
                         accounting = dict(run.input_data.get("model_request_accounting") or {})
                         accounting.update(
@@ -146,10 +234,10 @@ async def _generate(run_id: UUID) -> None:
                     except (AppError, ModelBehaviorError, ValidationError) as error:
                         failure = classify_feedback_analysis_validation_error(error)
                         async with factory() as session:
-                            run = await session.get(AgentRun, run_id, with_for_update=True)
-                            if run is None or run.status is not AgentRunStatus.RUNNING:
-                                await session.rollback()
+                            context = await _authorized_context(session, run_id)
+                            if context is None:
                                 return
+                            run = context.run
                             previous = run.output_data or {}
                             failures = list(previous.get("validation_failures", []))
                             failures.append(
@@ -175,24 +263,11 @@ async def _generate(run_id: UUID) -> None:
             finally:
                 await client.close()
             async with factory() as session:
-                run = await session.get(AgentRun, run_id, with_for_update=True)
-                if run is None or run.status is not AgentRunStatus.RUNNING:
-                    await session.rollback()
+                context = await _authorized_context(session, run_id)
+                if context is None:
                     return
-                task = await session.get(Task, run.task_id, with_for_update=True)
-                analysis = await session.scalar(
-                    select(MarketingFeedbackAnalysis)
-                    .where(MarketingFeedbackAnalysis.agent_run_id == run.id)
-                    .with_for_update()
-                )
-                if (
-                    task is None
-                    or task.status is not TaskStatus.IN_PROGRESS
-                    or analysis is None
-                    or analysis.status is not FeedbackAnalysisStatus.DRAFT
-                ):
-                    await session.rollback()
-                    return
+                run, task, analysis = context.run, context.task, context.analysis
+                assert analysis is not None
                 await FeedbackService(session).complete_with_result(analysis.id, run.id, result)
                 run.status = AgentRunStatus.COMPLETED
                 run.completed_at = datetime.now(UTC)
@@ -211,10 +286,10 @@ async def _generate(run_id: UUID) -> None:
                 await session.commit()
         except Exception as error:
             async with factory() as session:
-                run = await session.get(AgentRun, run_id, with_for_update=True)
-                if run is None or run.status is not AgentRunStatus.RUNNING:
-                    await session.rollback()
+                context = await _authorized_context(session, run_id)
+                if context is None:
                     return
+                run, task = context.run, context.task
                 run.status = AgentRunStatus.FAILED
                 run.error_code = (
                     error.code if isinstance(error, AppError) else "FEEDBACK_ANALYSIS_FAILED"
@@ -231,11 +306,9 @@ async def _generate(run_id: UUID) -> None:
                 accounting = dict(run.input_data.get("model_request_accounting") or {})
                 accounting["final_validation_state"] = run.error_code
                 run.input_data = {**run.input_data, "model_request_accounting": accounting}
-                task = await session.get(Task, run.task_id, with_for_update=True)
-                if task is not None:
-                    task.status = TaskStatus.FAILED
-                    task.completed_at = run.completed_at
-                    task.error_message = run.error_message
+                task.status = TaskStatus.FAILED
+                task.completed_at = run.completed_at
+                task.error_message = run.error_message
                 await fail_linked_analysis(session, run)
                 await session.commit()
             raise
