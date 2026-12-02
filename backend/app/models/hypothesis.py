@@ -35,6 +35,7 @@ class HypothesisVersion(Base):
     __tablename__ = "hypothesis_versions"
     __table_args__ = (
         UniqueConstraint("hypothesis_id", "version_number"),
+        UniqueConstraint("id", "workspace_id", "campaign_id", name="uq_hypothesis_versions_scope"),
         CheckConstraint("schema_version = 1 AND version_number > 0", name="version_range"),
         CheckConstraint("source ~ '\\S'", name="provenance"),
         ForeignKeyConstraint(

@@ -58,7 +58,8 @@ it("replaces old hash on overview without changing stored artifacts", () => {
 
 it("links to the content studio, omits duplicate publications, and highlights results", () => {
   render(<CampaignNavigation id="c" />);
-  expect(screen.getAllByRole("link")).toHaveLength(9);
+  expect(screen.getAllByRole("link")).toHaveLength(10);
+  expect(screen.getByRole("link", { name: "Гипотезы" })).toHaveAttribute("href", "/campaigns/c/hypotheses");
   expect(screen.getByRole("link", { name: "Студия контента" })).toHaveAttribute("href", "/campaigns/c/studio");
   expect(screen.queryByRole("link", { name: "Публикации" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Результаты" })).toHaveAttribute("aria-current", "page");

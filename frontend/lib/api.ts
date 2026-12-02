@@ -349,8 +349,9 @@ export const optimizationApi = {
 
 export type ExperimentMetric = "VIEWS" | "IMPRESSIONS" | "REACTIONS" | "LIKES" | "COMMENTS" | "SHARES" | "CLICKS" | "SUBSCRIBERS";
 export interface OptimizationExperimentSpec { hypothesis: string; proposed_change: string; success_metric: ExperimentMetric; minimum_observation_requirement: string | null; }
-export interface ExperimentConfiguration { baseline_start: string; baseline_end: string; experiment_start: string; experiment_end: string; baseline_publication_ids: string[]; experiment_publication_ids: string[]; }
+export interface ExperimentConfiguration { baseline_start: string; baseline_end: string; experiment_start: string; experiment_end: string; baseline_publication_ids: string[]; experiment_publication_ids: string[]; hypothesis_version_id?: string | null; }
 export interface MarketingExperiment extends OptimizationExperimentSpec {
+  hypothesis_version_id?: string | null;
   id: string; campaign_id: string; source_optimization_action_id: string; proposal_id: string; feedback_analysis_id: string;
   baseline_start: string; baseline_end: string; experiment_start: string; experiment_end: string;
   status: "DRAFT" | "APPROVED" | "RUNNING" | "COMPLETED" | "CANCELLED";

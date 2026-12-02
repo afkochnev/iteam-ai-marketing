@@ -15,6 +15,15 @@ from app.models.content import (
 from app.models.content_asset import ContentAsset, ContentAssetApproval, ContentAssetVersion
 from app.models.creative_generation import CreativeGenerationJob
 from app.models.hypothesis import HypothesisVersion, MarketingHypothesis
+from app.models.hypothesis_lifecycle import (  # noqa: F401
+    HypothesisAnalysisSource,
+    HypothesisDecision,
+    HypothesisDecisionAnalysis,
+    HypothesisDecisionExperiment,
+    HypothesisEvent,
+    HypothesisExperiment,
+    HypothesisHead,
+)
 from app.models.knowledge import KnowledgeItem, KnowledgeSource, KnowledgeStore
 from app.models.knowledge_pack import KnowledgePack, KnowledgePackItem
 from app.models.marketing_feedback import (

@@ -11,6 +11,7 @@ export const campaignSections = [
   ["studio", "Студия контента"],
   ["plan", "Медиаплан"],
   ["performance", "Результаты"],
+  ["hypotheses", "Гипотезы"],
   ["tasks", "Задачи"],
   ["activity", "История"],
   ["director", "Директор"],

@@ -1,6 +1,7 @@
 "use client";
 
 import type { FeedbackAnalysis } from "@/lib/api";
+import Link from "next/link";
 
 export function PerformanceAnalysisDetails({analysis, archived, retry}: {analysis: FeedbackAnalysis; archived: boolean; retry: () => void}) {
   const quality = analysis.input_snapshot.data_quality as {published_publication_count?: number; publications_with_metrics?: number; human_feedback_count?: number; raw_metric_coverage?: Record<string, number>} | undefined;
@@ -14,6 +15,7 @@ export function PerformanceAnalysisDetails({analysis, archived, retry}: {analysi
     {analysis.recommendations.map((item, index) => <p key={index}>Рекомендация: {String(item.recommendation ?? "")}</p>)}
     {analysis.experiment_ideas.map((item, index) => <p key={index}>Гипотеза: {String(item.hypothesis ?? "")} · изменение: {String(item.proposed_change ?? "")} · метрика: {String(item.success_metric ?? "")} · минимум наблюдений: {String(item.minimum_observation_requirement ?? "не задан")}</p>)}
     <p>Автоматический анализ требует отдельного решения человека. Рекомендации не принимаются и не применяются автоматически.</p>
+    {!archived && analysis.status === "ACCEPTED" && analysis.generated_at && <Link href={`/campaigns/${analysis.campaign_id}/hypotheses?source_analysis_id=${encodeURIComponent(analysis.id)}`}>Создать гипотезу на основе отчёта</Link>}
     {analysis.status === "FAILED" && analysis.task_id == null && <p>Исторический анализ. Для актуальных данных сформируйте новый анализ.</p>}
     {analysis.status === "FAILED" && analysis.task_id != null && !archived && <button className="secondary" onClick={retry}>Повторить анализ</button>}
   </>;
