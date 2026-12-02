@@ -1,5 +1,6 @@
 """Contracts for the disposable controller; CI executes the actual Docker drill."""
 
+import ast
 import contextlib
 import copy
 import io
@@ -142,6 +143,17 @@ class CandidateArchiveTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_checkout_schema_matches_actual_candidate_readiness_without_app_import(self):
+        source = Path(__file__).resolve().parents[2] / "backend/app/core/runtime_readiness.py"
+        module = ast.parse(source.read_text(encoding="utf-8"))
+        assignments = [node for node in module.body if isinstance(node, ast.Assign)
+                       and any(isinstance(target, ast.Name)
+                               and target.id == "EXPECTED_MIGRATION_HEAD" for target in node.targets)]
+        self.assertEqual(len(assignments), 1)
+        expected_head = ast.literal_eval(assignments[0].value)
+        self.assertIsInstance(expected_head, str)
+        self.assertEqual(fixture.CHECKOUT_SCHEMA, expected_head)
+
     def test_snapshot_requires_the_exact_schema_of_each_drill(self):
         historical_schema = "20261121_0030"
         for expected, wrong in ((fixture.CHECKOUT_SCHEMA, historical_schema),

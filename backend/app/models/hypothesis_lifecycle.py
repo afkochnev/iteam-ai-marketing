@@ -48,7 +48,7 @@ class HypothesisHead(Base):
 
     __tablename__ = "hypothesis_heads"
     hypothesis_id: Mapped[UUID] = mapped_column(
-        ForeignKey("marketing_hypotheses.id"), primary_key=True
+        ForeignKey("marketing_hypotheses.id", ondelete="RESTRICT"), primary_key=True
     )
     status: Mapped[str] = mapped_column(String(16))
     revision: Mapped[int]
@@ -60,11 +60,13 @@ class HypothesisEvent(Base):
     __tablename__ = "hypothesis_events"
     __table_args__ = (UniqueConstraint("hypothesis_id", "revision"),)
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    hypothesis_id: Mapped[UUID] = mapped_column(ForeignKey("marketing_hypotheses.id"))
+    hypothesis_id: Mapped[UUID] = mapped_column(
+        ForeignKey("marketing_hypotheses.id", ondelete="RESTRICT")
+    )
     version_id: Mapped[UUID | None] = mapped_column(ForeignKey("hypothesis_versions.id"))
     revision: Mapped[int]
     event_type: Mapped[str] = mapped_column(String(32))
-    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     comment: Mapped[str] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -72,13 +74,15 @@ class HypothesisEvent(Base):
 
 class HypothesisAnalysisSource(Base):
     __tablename__ = "hypothesis_analysis_sources"
-    version_id: Mapped[UUID] = mapped_column(ForeignKey("hypothesis_versions.id"), primary_key=True)
+    version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hypothesis_versions.id", ondelete="RESTRICT"), primary_key=True
+    )
     analysis_id: Mapped[UUID] = mapped_column(
-        ForeignKey("marketing_feedback_analyses.id"), primary_key=True
+        ForeignKey("marketing_feedback_analyses.id", ondelete="RESTRICT"), primary_key=True
     )
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=FetchedValue())
     snapshot_hash: Mapped[str] = mapped_column(server_default=FetchedValue())
-    linked_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    linked_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -86,11 +90,15 @@ class HypothesisExperiment(Base):
     __tablename__ = "hypothesis_experiments"
     __table_args__ = (UniqueConstraint("version_id", "experiment_id"),)
     experiment_id: Mapped[UUID] = mapped_column(
-        ForeignKey("marketing_experiments.id"), primary_key=True
+        ForeignKey("marketing_experiments.id", ondelete="RESTRICT"), primary_key=True
     )
-    version_id: Mapped[UUID] = mapped_column(ForeignKey("hypothesis_versions.id"))
-    approval_event_id: Mapped[UUID] = mapped_column(ForeignKey("hypothesis_events.id"))
-    linked_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hypothesis_versions.id", ondelete="RESTRICT")
+    )
+    approval_event_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hypothesis_events.id", ondelete="RESTRICT")
+    )
+    linked_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -109,15 +117,17 @@ class HypothesisDecision(Base):
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     version_id: Mapped[UUID]
-    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
-    campaign_id: Mapped[UUID] = mapped_column(ForeignKey("campaigns.id"))
-    event_id: Mapped[UUID] = mapped_column(ForeignKey("hypothesis_events.id"), unique=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="RESTRICT"))
+    campaign_id: Mapped[UUID] = mapped_column(ForeignKey("campaigns.id", ondelete="RESTRICT"))
+    event_id: Mapped[UUID] = mapped_column(
+        ForeignKey("hypothesis_events.id", ondelete="RESTRICT"), unique=True
+    )
     result: Mapped[str] = mapped_column(String(16))
     criterion: Mapped[str] = mapped_column(Text)
     evidence_summary: Mapped[str] = mapped_column(Text)
     limitations: Mapped[list[str]] = mapped_column(JSONB)
     experiment_results: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    recorded_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    recorded_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
