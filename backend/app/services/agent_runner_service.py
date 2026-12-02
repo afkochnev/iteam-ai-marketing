@@ -330,11 +330,7 @@ class AgentRunnerService:
         if not settings.openai_api_key:
             raise AgentRuntimeError("OPENAI_NOT_CONFIGURED", "OpenAI API не настроен.")
         task_type = context.output_task_type or context.task_type
-        enabled_tool_names = snapshot.enabled_tool_names
-        if task_type is TaskType.CREATE_SOCIAL_POSTS:
-            enabled_tool_names = [
-                name for name in enabled_tool_names if name == "read_content_version"
-            ]
+        enabled_tool_names = tool_registry.select_names(snapshot.enabled_tool_names, task_type)
         error_code = {
             TaskType.CAMPAIGN_PLANNING: "INVALID_CAMPAIGN_PLAN",
             TaskType.KNOWLEDGE_RESEARCH: "INVALID_KNOWLEDGE_RESEARCH_RESULT",

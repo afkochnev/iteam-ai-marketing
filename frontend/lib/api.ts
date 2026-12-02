@@ -2,8 +2,11 @@ export type UserRole = "ADMIN" | "MANAGER";
 export interface User { id: string; email: string; full_name: string | null; role: UserRole; is_active: boolean; created_at: string; }
 interface ApiErrorBody { error?: { code?: string; message?: string; details?: { errors?: Array<{ message?: string }> } }; }
 export type AgentStatus = "ACTIVE" | "INACTIVE";
-export interface AgentListItem { id: string; name: string; slug: string; role: string; description: string | null; model: string | null; status: AgentStatus; autonomy_level: number; }
-export interface AgentTool { id: string; tool_name: string; is_enabled: boolean; requires_approval: boolean; settings: Record<string, unknown>; }
+export interface AgentWorkflow { key: string; task_type: string; description: string; executor: string; sdk_tools: string[]; unavailable_tools: string[]; requirements: string[]; result_effects: string[]; }
+export interface AgentCapabilities { version: 1; availability: "CONTEXT_REQUIRED" | "AGENT_INACTIVE"; credential_readiness: "NOT_OBSERVED"; requirements: string[]; workflows: AgentWorkflow[]; legacy_manual_sdk_tools: string[]; tool_approval_enforcement: "LEGACY_METADATA"; external_publication: "SEPARATE_APPROVAL_AND_EXECUTOR"; }
+export interface AgentToolCapability { implemented: boolean; availability: "CONTEXT_REQUIRED" | "NOT_IMPLEMENTED" | "DISABLED" | "AGENT_INACTIVE" | "NOT_USED_BY_WORKFLOW"; description: string | null; workflow_keys: string[]; requirements: string[]; }
+export interface AgentListItem { id: string; name: string; slug: string; role: string; description: string | null; model: string | null; status: AgentStatus; autonomy_level: number; capabilities?: AgentCapabilities | null; }
+export interface AgentTool { id: string; tool_name: string; is_enabled: boolean; requires_approval: boolean; settings: Record<string, unknown>; capability?: AgentToolCapability | null; }
 export interface Agent extends AgentListItem { system_prompt: string; settings: Record<string, unknown>; tools: AgentTool[]; created_at: string; updated_at: string; }
 export interface AgentUpdate { description?: string | null; system_prompt?: string; model?: string | null; status?: AgentStatus; autonomy_level?: number; }
 export type CampaignStatus = "DRAFT" | "PLANNING" | "WAITING_APPROVAL" | "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVED";

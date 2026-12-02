@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from agents import RunContextWrapper, function_tool
 
 from app.agents.factory import AgentRuntimeContext
-from app.agents.tool_registry import tool_registry
+from app.agents.tool_registry import ToolCapability, tool_registry
 from app.core.database import async_session_factory
 from app.models.agent_run import ToolCall, ToolCallStatus
 from app.services.knowledge_search_service import KnowledgeSearchService
@@ -62,4 +62,11 @@ async def search_knowledge(
         raise
 
 
-tool_registry.register("search_knowledge", search_knowledge)
+tool_registry.register(
+    "search_knowledge",
+    search_knowledge,
+    capability=ToolCapability(
+        "Search knowledge with provenance",
+        ("active_knowledge_store", "knowledge_provider_credentials", "run_context"),
+    ),
+)

@@ -8,7 +8,7 @@ from agents import RunContextWrapper, function_tool
 from sqlalchemy import select
 
 from app.agents.factory import AgentRuntimeContext
-from app.agents.tool_registry import tool_registry
+from app.agents.tool_registry import ToolCapability, tool_registry
 from app.core.database import async_session_factory
 from app.core.errors import AppError
 from app.models.agent_run import ToolCall, ToolCallStatus
@@ -105,4 +105,11 @@ async def read_knowledge_pack(
             raise
 
 
-tool_registry.register("read_knowledge_pack", read_knowledge_pack)
+tool_registry.register(
+    "read_knowledge_pack",
+    read_knowledge_pack,
+    capability=ToolCapability(
+        "Read an authorized knowledge pack",
+        ("ready_knowledge_pack", "allowed_knowledge_pack_ids", "run_context"),
+    ),
+)

@@ -460,16 +460,16 @@ class AgentRunService:
                 409,
             )
         enabled = [item.tool_name for item in agent.tools if item.is_enabled]
-        if task.task_type is TaskType.CREATE_SOCIAL_POSTS or (
-            task.task_type is TaskType.CONTENT_REVISION
-            and task.input_data.get("revision_target_type")
-            in {ContentType.SOCIAL_POST.value, ContentType.SOCIAL_POST_PACK.value}
-        ):
-            # SMM has one permitted read boundary. Other configured legacy
-            # tools must never be exposed to the model for this task.
-            enabled = [name for name in enabled if name == "read_content_version"]
-        if is_director_chat(task) or task.task_type is TaskType.ANALYZE_PERFORMANCE:
-            enabled = []
+        executable = tool_registry.select_names(
+            enabled,
+            task.task_type,
+            social_revision=(
+                task.task_type is TaskType.CONTENT_REVISION
+                and task.input_data.get("revision_target_type")
+                in {ContentType.SOCIAL_POST.value, ContentType.SOCIAL_POST_PACK.value}
+            ),
+            director_chat=is_director_chat(task),
+        )
         missing = tool_registry.missing(enabled)
         if missing:
             logger.info(
@@ -508,7 +508,7 @@ class AgentRunService:
                     "status": AgentRunStatus.QUEUED,
                     **({"request_count": 0} if analysis is not None else {}),
                     "input_data": {
-                        "executable_tools": [name for name in enabled if name not in missing],
+                        "executable_tools": executable,
                         "task_execution_snapshot": {
                             "task_type": task.task_type.value,
                             "title": task.title,
