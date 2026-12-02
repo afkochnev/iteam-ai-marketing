@@ -18,6 +18,12 @@
 не удаляются и не повторяются. Обычный worker не подписывается на `ai_isolated`.
 Процесс изолированной приёмки должен указывать именно `--queues=ai_isolated`.
 
+Финальная проверка authorization: [исправление queue-to-claim и отмены Planner](acceptance/pr109-authorization-hardening-2026-12-02.md).
+Новые generic runs сохраняют frozen intent/tools; claim повторно проверяет
+текущую связь и разрешения. Planner требует application-owned authorization
+snapshot; старый planner run без него fail-closed, а не replay. Это не меняет
+правило сохранения исторических сообщений и не разрешает их доставку.
+
 API/producers и workers необходимо переключать как одну согласованную версию:
 старая версия продолжит отправлять сообщения в прежние очереди. Наличие роли
 `ai` в heartbeat не доказывает подписку на `ai_execution`; проверяются реальные

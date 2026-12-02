@@ -14,6 +14,7 @@ from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE, AI
 from app.models.agent_run import AgentRunStatus
 from app.models.content import ContentChannel
 from app.models.publication import PublicationStatus
+from app.models.task import TaskType
 from app.services.agent_run_service import AgentRunService
 from app.services.knowledge_service import KnowledgeService
 from app.workers import agent_worker, dispatcher_worker, metrics_worker, telegram_worker, vk_worker
@@ -157,7 +158,8 @@ async def test_agent_enqueue_and_retry_keep_queue_and_job_id(monkeypatch, isolat
     run.status = AgentRunStatus.QUEUED
     run.queue_job_id = None
     session = AsyncMock()
-    session.scalar.return_value = run
+    session.scalar.side_effect = [run.task_id, run]
+    session.get.return_value = SimpleNamespace(id=run.task_id, task_type=TaskType.MANUAL)
     service = AgentRunService(session)
     service.repository = SimpleNamespace(update=AsyncMock())
     service.get_run = AsyncMock(return_value=run)
@@ -178,7 +180,8 @@ async def test_agent_enqueue_failure_is_recorded(monkeypatch):
     run.status = AgentRunStatus.QUEUED
     run.queue_job_id = None
     session = AsyncMock()
-    session.scalar.return_value = run
+    session.scalar.side_effect = [run.task_id, run]
+    session.get.return_value = SimpleNamespace(id=run.task_id, task_type=TaskType.MANUAL)
     service = AgentRunService(session)
     service.repository = SimpleNamespace(update=AsyncMock())
     monkeypatch.setattr(

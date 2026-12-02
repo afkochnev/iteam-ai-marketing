@@ -45,6 +45,17 @@ from app.services.activity_log_service import ActivityLogService
 from app.services.publication_planner_digest import build_article_planning_digest
 
 
+def publication_plan_task_snapshot(task: Task) -> dict[str, Any]:
+    """The task command authorized when this exact planner run was created."""
+    return {
+        "task_type": task.task_type.value,
+        "title": task.title,
+        "description": task.description,
+        "input_data": deepcopy(task.input_data),
+        "requires_approval": task.requires_approval,
+    }
+
+
 class PublicationPlanService:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -514,7 +525,10 @@ class PublicationPlanService:
             task_id=task.id,
             campaign_id=campaign_id,
             status=AgentRunStatus.QUEUED,
-            input_data={"publication_plan_snapshot": snapshot},
+            input_data={
+                "publication_plan_snapshot": snapshot,
+                "publication_plan_authorization": publication_plan_task_snapshot(task),
+            },
             model=self.planner_model(agent.model),
             prompt_snapshot="Publication Planner: propose editorial schedule only.",
             prompt_hash="publication-planner",
@@ -549,6 +563,10 @@ class PublicationPlanService:
         return await self.get_plan(plan.id)
 
     async def enqueue_generation(self, plan: PublicationPlan, run: AgentRun) -> None:
+        # Match worker/cancellation ordering: command first, then its execution.
+        task = await self.session.get(
+            Task, run.task_id, with_for_update=True, populate_existing=True
+        )
         locked = await self.session.scalar(
             select(AgentRun)
             .where(AgentRun.id == run.id)
@@ -561,6 +579,40 @@ class PublicationPlanService:
         if run.status is not AgentRunStatus.QUEUED or run.queue_job_id is not None:
             await self.session.commit()
             return
+        refreshed_plan = await self.session.scalar(
+            select(PublicationPlan)
+            .where(PublicationPlan.id == plan.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if refreshed_plan is None:
+            raise AppError("PUBLICATION_PLAN_NOT_FOUND", "План публикаций не найден.", 404)
+        plan = refreshed_plan
+        if (
+            task is None
+            or task.id != run.task_id
+            or task.status is not TaskStatus.READY
+            or task.campaign_id != run.campaign_id
+            or task.assigned_agent_id != run.agent_id
+            or run.input_data.get("publication_plan_authorization")
+            != publication_plan_task_snapshot(task)
+            or plan.generated_by_agent_run_id != run.id
+            or plan.campaign_id != run.campaign_id
+            or plan.status is not PublicationPlanStatus.DRAFT
+        ):
+            run.status = AgentRunStatus.CANCELLED
+            run.completed_at = datetime.now(UTC)
+            run.error_code = "PUBLICATION_PLAN_AUTHORIZATION_REVOKED"
+            run.error_message = "Разрешение на выполнение плана отозвано."
+            await ActivityLogService(self.session).record(
+                "PUBLICATION_PLAN_GENERATION_REVOKED",
+                operation_key=f"publication-plan-revoked:{run.id}",
+                campaign_id=run.campaign_id,
+                task_id=run.task_id,
+                metadata={"agent_run_id": str(run.id), "plan_id": str(plan.id)},
+            )
+            await self.session.commit()
+            return
         campaign_id = plan.campaign_id
         try:
             from app.workers.publication_plan_worker import generate_publication_plan
@@ -571,16 +623,12 @@ class PublicationPlanService:
             run.queue_job_id = result.id
             await self.session.commit()
         except Exception as exc:
-            await self.session.execute(
-                select(PublicationPlan).where(PublicationPlan.id == plan.id).with_for_update()
-            )
-            plan.status = PublicationPlanStatus.DRAFT
             run.status = AgentRunStatus.FAILED
             run.error_code = "PLAN_ENQUEUE_FAILED"
             run.error_message = "Не удалось поставить генерацию плана в очередь."
             run.completed_at = datetime.now(UTC)
             task = await self.session.get(Task, run.task_id)
-            if task is not None:
+            if task is not None and task.status is not TaskStatus.CANCELLED:
                 task.status = TaskStatus.FAILED
                 task.error_message = run.error_message
             await ActivityLogService(self.session).record(

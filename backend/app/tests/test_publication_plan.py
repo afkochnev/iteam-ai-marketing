@@ -29,7 +29,7 @@ from app.models.publication_plan import (
     PublicationPlanItemStatus,
     PublicationPlanStatus,
 )
-from app.models.task import TaskStatus
+from app.models.task import Task, TaskStatus, TaskType
 from app.models.user import User
 from app.schemas.publication_plan import (
     PlanItemInput,
@@ -37,7 +37,10 @@ from app.schemas.publication_plan import (
     PublicationPlanCreate,
     PublicationPlanGenerateRequest,
 )
-from app.services.publication_plan_service import PublicationPlanService
+from app.services.publication_plan_service import (
+    PublicationPlanService,
+    publication_plan_task_snapshot,
+)
 from app.services.publication_planner_digest import (
     build_article_planning_digest,
     claim_ids_for_version,
@@ -317,6 +320,7 @@ async def _planner_fixture(
         )
     )
     snapshot = {
+        "campaign_id": str(campaign.id),
         "planning_horizon_start": "2026-10-01T00:00:00+00:00",
         "planning_horizon_end": "2026-10-14T00:00:00+00:00",
         "channels": ["TELEGRAM", "VK"],
@@ -338,13 +342,38 @@ async def _planner_fixture(
             }
         ],
     }
-    task.status = TaskStatus.IN_PROGRESS
+    director = Agent(
+        name="Marketing Director",
+        slug="marketing_director",
+        role="marketing_director",
+        system_prompt="Propose a plan.",
+        model="test-model",
+        status=AgentStatus.ACTIVE,
+        autonomy_level=3,
+        settings={},
+    )
+    session.add(director)
+    await session.flush()
+    planner_task = Task(
+        campaign_id=campaign.id,
+        task_type=TaskType.MANUAL,
+        title="Сформировать план публикаций",
+        status=TaskStatus.READY,
+        assigned_agent_id=director.id,
+        input_data={"publication_plan": True},
+        output_data={},
+    )
+    session.add(planner_task)
+    await session.flush()
     run = AgentRun(
-        agent_id=task.assigned_agent_id,
-        task_id=task.id,
+        agent_id=director.id,
+        task_id=planner_task.id,
         campaign_id=campaign.id,
         status=AgentRunStatus.QUEUED,
-        input_data={"publication_plan_snapshot": snapshot},
+        input_data={
+            "publication_plan_snapshot": snapshot,
+            "publication_plan_authorization": publication_plan_task_snapshot(planner_task),
+        },
         model="test-model",
         prompt_snapshot="test",
         prompt_hash="test",
@@ -375,18 +404,6 @@ async def test_planner_generation_freezes_accepted_feedback_for_worker(
     source_run, _, version = await _planner_fixture(db_session)
     user = await db_session.scalar(select(User))
     assert user is not None
-    db_session.add(
-        Agent(
-            name="Marketing Director",
-            slug="marketing_director",
-            role="marketing_director",
-            system_prompt="Propose a plan.",
-            model="test-model",
-            status=AgentStatus.ACTIVE,
-            autonomy_level=3,
-            settings={},
-        )
-    )
     analysis = None
     if with_feedback:
         analysis = MarketingFeedbackAnalysis(

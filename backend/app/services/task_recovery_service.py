@@ -129,7 +129,9 @@ class TaskRecoveryService:
                     ),
                 )
                 .order_by(AgentRun.created_at, AgentRun.id)
-                .with_for_update(of=AgentRun, skip_locked=True)
+                # Claim and specialized enqueue take Task -> AgentRun. Never
+                # hold a run and then wait on its task: skip either busy row.
+                .with_for_update(of=[Task.id, AgentRun.id], skip_locked=True)
                 .execution_options(populate_existing=True)
                 .limit(1)
             )

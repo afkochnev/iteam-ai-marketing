@@ -25,7 +25,7 @@ from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE
 from app.models.agent import Agent, AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import Approval, ApprovalObjectType, ApprovalStatus
-from app.models.campaign import CampaignStatus
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.content import (
     ContentDerivation,
     ContentItem,
@@ -508,6 +508,14 @@ class AgentRunService:
                     "status": AgentRunStatus.QUEUED,
                     **({"request_count": 0} if analysis is not None else {}),
                     "input_data": {
+                        "executable_tools": [name for name in enabled if name not in missing],
+                        "task_execution_snapshot": {
+                            "task_type": task.task_type.value,
+                            "title": task.title,
+                            "description": task.description,
+                            "input_data": copy.deepcopy(task.input_data),
+                            "requires_approval": task.requires_approval,
+                        },
                         **(
                             {
                                 "analysis_id": str(analysis.id),
@@ -597,8 +605,15 @@ class AgentRunService:
         return await self.get_run(run.id)
 
     async def enqueue(self, run: AgentRun, *, countdown: int = 0) -> AgentRun:
-        # Serialize normal enqueue and recovery on the durable run, not the broker.
+        # Match preparation/claim's Task -> AgentRun order, including a failed
+        # broker acknowledgement which updates the task before committing.
         require_active_runtime()
+        task_id = await self.session.scalar(select(AgentRun.task_id).where(AgentRun.id == run.id))
+        if task_id is None:
+            raise AppError("AGENT_RUN_NOT_FOUND", "AI-запуск не найден.", 404)
+        task = await self.session.get(Task, task_id, with_for_update=True, populate_existing=True)
+        if task is None:
+            raise AppError("TASK_NOT_FOUND", "Задача не найдена.", 404)
         locked = await self.session.scalar(
             select(AgentRun)
             .where(AgentRun.id == run.id)
@@ -608,6 +623,8 @@ class AgentRunService:
         if locked is None:
             raise AppError("AGENT_RUN_NOT_FOUND", "AI-запуск не найден.", 404)
         run = locked
+        if run.task_id != task_id:
+            raise AppError("AGENT_RUN_CHANGED", "Связь AI-запуска и задачи изменилась.", 409)
         if run.status is not AgentRunStatus.QUEUED or run.queue_job_id is not None:
             await self.session.commit()
             return await self.get_run(run.id)
@@ -620,8 +637,7 @@ class AgentRunService:
                 else AI_EXECUTION_QUEUE
             )
             worker = execute_agent_run
-            task = await self.session.get(Task, run.task_id)
-            if task is not None and task.task_type is TaskType.ANALYZE_PERFORMANCE:
+            if task.task_type is TaskType.ANALYZE_PERFORMANCE:
                 from app.workers.feedback_worker import generate_feedback_analysis
 
                 worker = generate_feedback_analysis
@@ -812,18 +828,71 @@ class AgentRunService:
         self, run_id: UUID
     ) -> tuple[AgentSnapshot, str, AgentRuntimeContext, str | None] | None:
         require_active_runtime()
-        run = await self.repository.get_by_id(run_id, lock=True)
-        if run is None or run.status is not AgentRunStatus.QUEUED:
+        # Match dispatcher/SMM preparation: Task -> AgentRun -> Agent. Reading
+        # only the immutable task link first avoids taking the locks in reverse.
+        task_id = await self.session.scalar(select(AgentRun.task_id).where(AgentRun.id == run_id))
+        if task_id is None:
             return None
         task = (
             await self.session.execute(
                 select(Task)
                 .options(selectinload(Task.assigned_agent).selectinload(Agent.tools))
-                .where(Task.id == run.task_id)
+                .where(Task.id == task_id)
                 .execution_options(populate_existing=True)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if task is None or task.status is not TaskStatus.READY:
+            return None
+        if task.task_type is TaskType.ANALYZE_PERFORMANCE:
+            # Only the specialized analyst claim can authorize its frozen evidence.
+            # Ignore a wrong generic delivery without consuming the valid run.
+            await self.session.rollback()
+            return None
+        run = await self.repository.get_by_id(run_id, lock=True)
+        if run is None or run.status is not AgentRunStatus.QUEUED or run.task_id != task.id:
+            return None
+        if "publication_plan_snapshot" in run.input_data:
+            # The planner also owns a specialized claim and has no generic text.
+            await self.session.rollback()
+            return None
+        agent = await self.session.scalar(
+            select(Agent)
+            .options(selectinload(Agent.tools))
+            .where(Agent.id == run.agent_id)
+            .execution_options(populate_existing=True)
+            .with_for_update()
+        )
+        # Match preparation's archive boundary without taking a parent lock.
+        # Archiving after a completed claim is not retroactive run revocation.
+        campaign = await self.session.get(Campaign, run.campaign_id, populate_existing=True)
+        if (
+            task.campaign_id != run.campaign_id
+            or task.assigned_agent_id != run.agent_id
+            or agent is None
+            or agent.status is not AgentStatus.ACTIVE
+            or campaign is None
+            or campaign.status is CampaignStatus.ARCHIVED
+            or (
+                "task_execution_snapshot" in run.input_data
+                and run.input_data["task_execution_snapshot"]
+                != {
+                    "task_type": task.task_type.value,
+                    "title": task.title,
+                    "description": task.description,
+                    "input_data": task.input_data,
+                    "requires_approval": task.requires_approval,
+                }
+            )
+        ):
+            await self._reject_claim(run, task)
+            return None
+        frozen_tools = run.input_data.get("executable_tools")
+        if "executable_tools" in run.input_data and (
+            not isinstance(frozen_tools, list)
+            or any(not isinstance(name, str) for name in frozen_tools)
+        ):
+            await self._reject_claim(run, task)
             return None
         now = datetime.now(UTC)
         trace_id = None if settings.openai_agents_disable_tracing else f"trace_{uuid4().hex}"
@@ -832,9 +901,11 @@ class AgentRunService:
         run.trace_id = trace_id
         task.status = TaskStatus.IN_PROGRESS
         task.started_at = now
-        agent = task.assigned_agent
-        assert agent is not None
         enabled = [item.tool_name for item in agent.tools if item.is_enabled]
+        if isinstance(frozen_tools, list):
+            # New grants cannot expand a queued run; revoked tools stay revoked.
+            # Older generic runs have no snapshot and retain their current-tool contract.
+            enabled = [name for name in frozen_tools if name in enabled]
         if task.task_type is TaskType.CREATE_SOCIAL_POSTS or (
             task.task_type is TaskType.CONTENT_REVISION
             and task.input_data.get("revision_target_type")
@@ -883,6 +954,30 @@ class AgentRunService:
             ),
             trace_id,
         )
+
+    async def _reject_claim(self, run: AgentRun, task: Task) -> None:
+        # A changed authorization is terminal, not a transient provider failure.
+        # Preserve the old run for audit; a reviewed task can be retried explicitly.
+        run.status = AgentRunStatus.FAILED
+        run.error_code = "AGENT_CLAIM_INVALID"
+        run.error_message = "Разрешение на выполнение задачи изменилось после постановки в очередь."
+        run.completed_at = datetime.now(UTC)
+        task.status = TaskStatus.FAILED
+        task.error_message = run.error_message
+        task.completed_at = run.completed_at
+        if is_director_chat(task):
+            from app.services.director_chat_service import fail_chat_response
+
+            await fail_chat_response(self.session, run, run.error_code)
+        await ActivityLogService(self.session).record(
+            "AGENT_RUN_CLAIM_REJECTED",
+            operation_key=f"agent-claim-rejected:{run.id}",
+            campaign_id=run.campaign_id,
+            task_id=task.id,
+            agent_id=run.agent_id,
+            metadata={"agent_run_id": str(run.id), "error_code": run.error_code},
+        )
+        await self.session.commit()
 
     async def finish_success(self, run_id: UUID, result: RuntimeResult) -> None:
         require_active_runtime()

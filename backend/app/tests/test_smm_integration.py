@@ -1957,10 +1957,12 @@ async def test_smm_requires_read_for_every_allowed_article_version(
     service = AgentRunService(db_session)
     run = await service.create_queued_run(task.id)
     assert await service.claim(run.id)
-    run.input_data["allowed_content_version_ids"] = [
-        str(article_version.id),
-        str(second_version.id),
-    ]
+    # AgentRun.input_data is plain JSONB: replace the mapping so the extra
+    # source is actually persisted before the worker's fresh locked read.
+    run.input_data = {
+        **run.input_data,
+        "allowed_content_version_ids": [str(article_version.id), str(second_version.id)],
+    }
     await add_read_audit(db_session, run.id, article_version)
     await db_session.commit()
     await service.finish_success(

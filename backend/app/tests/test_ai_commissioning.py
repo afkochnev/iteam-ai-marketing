@@ -151,7 +151,7 @@ async def test_analyst_enqueue_retains_isolated_execution_boundary(monkeypatch, 
         queue_job_id=None,
     )
     session = AsyncMock()
-    session.scalar.return_value = run
+    session.scalar.side_effect = [run.task_id, run]
     session.get.return_value = SimpleNamespace(task_type=TaskType.ANALYZE_PERFORMANCE)
     service = AgentRunService(session)
     service.repository = SimpleNamespace(update=AsyncMock())

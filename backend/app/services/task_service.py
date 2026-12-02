@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.models.agent import Agent
@@ -41,6 +42,20 @@ class TaskService:
 
     async def get_task(self, task_id: UUID) -> Task:
         task = await self.repository.get_by_id(task_id)
+        if task is None:
+            raise AppError("TASK_NOT_FOUND", "Задача не найдена.", 404)
+        return task
+
+    async def _locked_task(self, task_id: UUID) -> Task:
+        # Every mutable authorization path shares claim's Task lock and fresh
+        # state, including dependency edits which can otherwise reset RUNNING.
+        task = await self.session.scalar(
+            select(Task)
+            .options(selectinload(Task.campaign))
+            .where(Task.id == task_id)
+            .execution_options(populate_existing=True)
+            .with_for_update()
+        )
         if task is None:
             raise AppError("TASK_NOT_FOUND", "Задача не найдена.", 404)
         return task
@@ -146,7 +161,7 @@ class TaskService:
         return await self.get_task(task.id)
 
     async def update_task(self, task_id: UUID, payload: TaskUpdate) -> Task:
-        task = await self.get_task(task_id)
+        task = await self._locked_task(task_id)
         self._ensure_campaign_editable(task.campaign)
         if task.status in {
             TaskStatus.IN_PROGRESS,
@@ -171,7 +186,7 @@ class TaskService:
         return await self.get_task(task.id)
 
     async def add_dependency(self, task_id: UUID, depends_on_task_id: UUID) -> Task:
-        task = await self.get_task(task_id)
+        task = await self._locked_task(task_id)
         dependency = await self.get_task(depends_on_task_id)
         self._ensure_campaign_editable(task.campaign)
         if task.status in {
@@ -202,7 +217,7 @@ class TaskService:
         return await self.get_task(task.id)
 
     async def remove_dependency(self, task_id: UUID, dependency_id: UUID) -> Task:
-        task = await self.get_task(task_id)
+        task = await self._locked_task(task_id)
         self._ensure_campaign_editable(task.campaign)
         if task.status in {
             TaskStatus.IN_PROGRESS,
@@ -256,7 +271,7 @@ class TaskService:
         return await self.get_task(task.id)
 
     async def cancel_task(self, task_id: UUID) -> Task:
-        task = await self.get_task(task_id)
+        task = await self._locked_task(task_id)
         self._ensure_campaign_editable(task.campaign)
         if task.status not in {
             TaskStatus.READY,
