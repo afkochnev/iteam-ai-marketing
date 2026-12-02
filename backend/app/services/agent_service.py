@@ -26,7 +26,9 @@ class AgentService:
         return agent
 
     async def update_agent(self, agent_id: UUID, payload: AgentUpdate) -> Agent:
-        agent = await self.repository.get_by_id(agent_id)
+        agent = await self.session.get(
+            Agent, agent_id, with_for_update=True, populate_existing=True
+        )
         if agent is None:
             raise AppError("AGENT_NOT_FOUND", "Агент не найден.", 404)
         await self.repository.update_agent(agent, payload.model_dump(exclude_unset=True))
@@ -37,7 +39,12 @@ class AgentService:
     async def update_tool(
         self, agent_id: UUID, tool_id: UUID, payload: AgentToolUpdate
     ) -> AgentTool:
-        if await self.repository.get_by_id(agent_id) is None:
+        # The parent row is the queue-to-claim capability boundary for both
+        # status changes and tool toggles; claim holds the same lock.
+        if (
+            await self.session.get(Agent, agent_id, with_for_update=True, populate_existing=True)
+            is None
+        ):
             raise AppError("AGENT_NOT_FOUND", "Агент не найден.", 404)
         tool = await self.repository.get_tool(agent_id, tool_id)
         if tool is None:

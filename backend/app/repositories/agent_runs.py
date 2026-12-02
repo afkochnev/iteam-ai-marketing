@@ -26,7 +26,7 @@ class AgentRunRepository:
             .where(AgentRun.id == run_id)
         )
         if lock:
-            query = query.with_for_update()
+            query = query.with_for_update().execution_options(populate_existing=True)
         return (await self.session.execute(query)).scalar_one_or_none()
 
     async def list_runs(

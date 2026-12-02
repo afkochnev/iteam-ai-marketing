@@ -284,7 +284,10 @@ async def test_dispatch_frozen_prompt_model_tools_specialized_queue(db_session, 
     assert run.input_data["evidence_fingerprint"] == row.evidence_fingerprint
     assert run.input_data["executable_tools"] == []
     feedback_worker.generate_feedback_analysis.apply_async.assert_called_once()
-    assert feedback_worker.generate_feedback_analysis.apply_async.call_args.kwargs["queue"] == "ai"
+    assert (
+        feedback_worker.generate_feedback_analysis.apply_async.call_args.kwargs["queue"]
+        == "ai_execution"
+    )
     assert await TaskDispatcherService(db_session).dispatch_ready_tasks() == []
     assert await db_session.scalar(select(func.count()).select_from(AgentRun)) == 1
 
@@ -477,10 +480,13 @@ async def test_latest_metrics_null_exact_version_kpi_context_frozen(db_session):
 
 
 def test_scheduler_control_only_existing_role_queue():
-    schedule = build_beat_schedule("ai", settings)
+    schedule = build_beat_schedule(
+        "ai", settings.model_copy(update={"ai_automation_enabled": True})
+    )
     job = schedule["discover-performance-analyses"]
     assert (
-        job["task"] == "discover_performance_analyses" and job["options"]["queue"] == "ai_control"
+        job["task"] == "discover_performance_analyses"
+        and job["options"]["queue"] == "ai_orchestration"
     )
     assert job["schedule"] == 300 and TaskType.ANALYZE_PERFORMANCE in AUTO_TASK_TYPES
     assert "discover-performance-analyses" not in build_beat_schedule("publication", settings)
@@ -702,7 +708,7 @@ async def test_ordinary_content_revision_unsubmitted_recovery(db_session, monkey
     assert [item.id for item in recovered] == [run.id]
     assert await TaskRecoveryService(db_session).recover_unenqueued_optimization_runs() == []
     enqueue.assert_called_once()
-    assert enqueue.call_args.kwargs["queue"] == "ai"
+    assert enqueue.call_args.kwargs["queue"] == "ai_execution"
 
 
 async def test_retry_old_failed_delivery_cannot_touch_new_run(db_session, monkeypatch):

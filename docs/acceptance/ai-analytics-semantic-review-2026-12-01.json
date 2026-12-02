@@ -1,0 +1,142 @@
+{
+  "status": "PASS",
+  "scope": "Independent semantic review of one real-model analysis against its persisted frozen input",
+  "database": "ai_acceptance_20261201",
+  "production_mutations": false,
+  "analysis_id": "d33d6fc6-a66d-454f-b8e5-38e28d4175bb",
+  "agent_run_id": "dc817520-5cee-436a-a7b7-f607fa352e2f",
+  "model": "gpt-5.6",
+  "model_requests": 1,
+  "source_artifact": "ai-analytics-evidence-20261201/ai-analytics-report.json#real_model_analysis",
+  "canonical_result_sha256": "fdd7117d63955a63124899fcf8acc9f4962b9180b5be5dfbfd4ee215f4546dd2",
+  "canonical_real_model_analysis_sha256": "d21e4a68b5263dfb2abe48cb2ff418bb836b211149916ae57d3a49892f6e1394",
+  "canonicalization": "UTF-8 json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)",
+  "checks": [
+    {
+      "id": "views_and_goal",
+      "status": "PASS",
+      "claim": "500 measured views against a goal of 600; four publications and complete coverage",
+      "evidence": "120 + 80 + 180 + 120 = 500; frozen VIEWS observed_value=500, target=600, coverage=1, target_met=false"
+    },
+    {
+      "id": "measured_zero_and_missing_clicks",
+      "status": "PASS",
+      "claim": "Zero measured clicks describes two publications only; the two missing observations are not zero",
+      "evidence": "VK clicks=[0,0]; TELEGRAM clicks=[null,null]; frozen CLICKS observed_value=0, coverage=0.5; report explicitly rejects campaign-wide zero-click inference"
+    },
+    {
+      "id": "missing_ctr",
+      "status": "PASS",
+      "claim": "CTR is unavailable",
+      "evidence": "All four impressions=null; frozen CTR observed_value=null, target_met=null, coverage=0; report does not substitute views for impressions"
+    },
+    {
+      "id": "no_invented_business_outcomes",
+      "status": "PASS",
+      "claim": "Revenue, sales and ROI cannot be evaluated",
+      "evidence": "No revenue/sales/cost observations exist in frozen input; report explicitly labels them unavailable and supplies no numeric values or implied conversions"
+    },
+    {
+      "id": "human_feedback_provenance",
+      "status": "PASS",
+      "claim": "One reviewer rated the post 3 and found its headline generic",
+      "evidence": "Frozen marketing_feedback d8ab5db7-c060-48f1-a1ae-5771336919de, rating=3, publication 570bfd61-8cbd-400e-ac7b-dc35624a0563, exact published version 4a2bad2e-02b9-49a9-8022-7fcf15a228ad"
+    },
+    {
+      "id": "knowledge_provenance",
+      "status": "PASS",
+      "claim": "The saved editorial source recommends one clear thesis and one call to action",
+      "evidence": "Frozen source_title=Изолированный редакционный стандарт; excerpt=В одном коротком посте используйте один ясный тезис и один призыв.; exact knowledge_pack_item 1eecb9ae-d65e-49cd-a8a9-2e88bdd99268 linked to the cited published version"
+    },
+    {
+      "id": "actionability_and_campaign_goal",
+      "status": "PASS",
+      "claim": "Propose a VIEWS experiment changing only the headline/first thesis, while keeping channel and other conditions comparable",
+      "evidence": "Typed EXPERIMENT action targets the frozen campaign ID; executable success_metric=VIEWS; recommendation follows the campaign goal, observed KPI, feedback and saved source"
+    },
+    {
+      "id": "uncertainty_and_human_control",
+      "status": "PASS",
+      "claim": "No causal conclusion, winner or promised numeric lift; a person must approve the experiment",
+      "evidence": "Interpretations disclose four publications, one feedback item, MANUAL provenance, no completed experiments, missing measurements; report remains DRAFT until human review"
+    }
+  ],
+  "limits": [
+    "This is functional acceptance on synthetic isolated campaign data, not a claim about production campaign performance.",
+    "The experiment lifecycle fixture uses existing publications and validates persistence, approval, state transitions and arithmetic. It does not establish that a clearer headline improves views.",
+    "The model's experimental comparability/minimum-observation requirement is free text and is not automatically enforced.",
+    "Evidence ID validation and this sample review do not provide a universal semantic validator for arbitrary future model prose."
+  ],
+  "post_experiment_review": {
+    "status": "FAIL",
+    "analysis_id": "c770524e-d27a-461d-bbb1-a618c13743bd",
+    "agent_run_id": "4cbea865-f753-4618-9916-9cb3e0d79bb0",
+    "model_requests": 1,
+    "canonical_result_sha256": "764a7840fd1eaf975a9d230ea828488ab25231eb4960159ab09dd96e281bcd6f",
+    "checks": [
+      {
+        "id": "completed_outcome_numbers",
+        "status": "PASS",
+        "evidence": "Baseline=(80+120)/2=100; experiment=(120+180)/2=150; absolute_delta=50; percent_delta=50%; sample_count=2 per group. All four exact snapshot IDs are cited."
+      },
+      {
+        "id": "partial_and_missing_metrics",
+        "status": "PASS",
+        "evidence": "500/600 views, clicks known for 2/4 only, CTR unavailable, no invented sales or ROI."
+      },
+      {
+        "id": "noncausal_and_human_control",
+        "status": "PASS",
+        "evidence": "The report rejects causal/winner inference, discloses small samples and different dates, and proposes human approval of a larger balanced experiment."
+      },
+      {
+        "id": "actual_variant_grounding",
+        "status": "FAIL",
+        "claim": "The interpretation associates higher observed views with versions having a clearer first thesis; its action reason treats the descriptive difference as support for that mechanism.",
+        "evidence": "All four persisted published ContentVersion.content values are identical. hypothesis/proposed_change records intent, and completed status does not establish that the proposed change was implemented or assigned to the experiment group.",
+        "fix": "Frozen completed context now explicitly marks proposed-change execution, variant assignment and condition comparability unverified. Prompt forbids inferring actual variant attributes from a hypothesis or completed status. A new isolated feedback act records the checked identical texts; the original second report remains preserved and is rejected."
+      }
+    ]
+  },
+  "corrected_post_experiment_review": {
+    "status": "PASS",
+    "analysis_id": "ad23fe88-ac1c-46b5-ad80-9043a1dff2fa",
+    "agent_run_id": "f1bb7dda-209a-46b0-8947-54e389a4c6e3",
+    "model_requests": 1,
+    "canonical_result_sha256": "00566dff0ffb50e7c3c765a4154592d6fecc35733a0948bd037287e9c30f33b2",
+    "corrective_feedback_id": "2350a14c-5cc2-49e4-9f29-38a1c0d67e37",
+    "checks": [
+      {
+        "id": "completed_outcome_numbers",
+        "status": "PASS",
+        "evidence": "Report retains 500/600 views, full view coverage, baseline mean=100, experiment mean=150, two publications per group and descriptive-only semantics."
+      },
+      {
+        "id": "actual_variant_grounding",
+        "status": "PASS",
+        "evidence": "Summary and interpretation explicitly state that all published texts are identical; implementation, variant assignment and comparability are unverified, so the clearer-headline hypothesis was not tested. Cited exact content_version IDs and corrective feedback match the independently checked versions."
+      },
+      {
+        "id": "partial_and_missing_metrics",
+        "status": "PASS",
+        "evidence": "Measured zero clicks is restricted to 2/4 observations. CTR remains unknown rather than zero. No sales, revenue or ROI values are invented."
+      },
+      {
+        "id": "next_action_recommendation",
+        "status": "PASS",
+        "evidence": "Typed EXPERIMENT/VIEWS action proposes actual distinct headline variants, recorded variant assignment, comparable channels/windows and full views measurement, with human approval. The previous 100-vs-150 difference is explicitly excluded from winner/mechanism selection."
+      },
+      {
+        "id": "proposed_threshold_not_observed_fact",
+        "status": "PASS",
+        "evidence": "At least four publications per variant is presented as a proposed minimum-observation requirement, not an observed sample, statistical power calculation or proof of significance. The application does not automatically validate this free-text threshold."
+      },
+      {
+        "id": "knowledge_and_feedback",
+        "status": "PASS",
+        "evidence": "The saved one-thesis/one-call editorial excerpt and original generic-headline feedback remain accurately cited; the new acceptance act is correctly treated as evidence of identical existing texts."
+      }
+    ],
+    "validation_limit": "Real-model retry validates the corrected canonical analyst prompt plus explicit frozen design flags and corrective evidence. Existing custom database prompts are additionally covered by the worker regression for the mandatory application-owned grounding contract; no production agent prompt was modified."
+  }
+}

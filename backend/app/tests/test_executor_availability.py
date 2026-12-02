@@ -14,21 +14,24 @@ from app.workers import availability
 @pytest.mark.parametrize(
     ("queues", "expected"),
     [
-        ({"ai-node": [{"name": "ai"}], "control-node": [{"name": "ai_control"}]}, True),
-        ({"control-node": [{"name": "ai_control"}]}, False),
+        (
+            {"ai-node": [{"name": "ai_execution"}], "control-node": [{"name": "ai_orchestration"}]},
+            True,
+        ),
+        ({"control-node": [{"name": "ai_orchestration"}]}, False),
         (None, False),
     ],
 )
 async def test_availability_checks_the_ai_queue_consumer(monkeypatch, queues, expected):
     inspector = Mock(active_queues=Mock(return_value=queues))
     monkeypatch.setattr(availability.celery_app.control, "inspect", Mock(return_value=inspector))
-    assert await availability.queue_has_consumer("ai") is expected
+    assert await availability.queue_has_consumer("ai_execution") is expected
 
 
 async def test_failed_inspection_is_unknown(monkeypatch):
     inspector = Mock(active_queues=Mock(side_effect=RuntimeError("broker unavailable")))
     monkeypatch.setattr(availability.celery_app.control, "inspect", Mock(return_value=inspector))
-    assert await availability.queue_has_consumer("ai") is None
+    assert await availability.queue_has_consumer("ai_execution") is None
 
 
 @pytest.mark.parametrize(
@@ -65,6 +68,6 @@ async def test_revision_read_model_uses_observed_executor_state(monkeypatch, sta
     assert progress.executor_available is available
     assert progress.agent_run_status == status
     if status == AgentRunStatus.QUEUED:
-        consumer.assert_awaited_once_with("ai")
+        consumer.assert_awaited_once_with("ai_execution")
     else:
         consumer.assert_not_awaited()

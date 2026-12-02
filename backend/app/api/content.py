@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentUser, SessionDependency
 from app.core.errors import AppError as ContentAppError
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE
 from app.models.agent_run import AgentRun, AgentRunStatus
 from app.models.approval import Approval, ApprovalObjectType, ApprovalStatus
 from app.models.campaign import Campaign, CampaignStatus
@@ -764,7 +765,11 @@ async def get_revision_status(
     )
     executor_available = None
     if task.status is TaskStatus.READY and (run is None or run.status is AgentRunStatus.QUEUED):
-        queue = "ai_live_test" if task.input_data.get("isolated_ai_execution") else "ai"
+        queue = (
+            AI_ISOLATED_QUEUE
+            if task.input_data.get("isolated_ai_execution")
+            else AI_EXECUTION_QUEUE
+        )
         executor_available = await queue_has_consumer(queue)
     raw_created_version_id = task.output_data.get("content_version_id")
     return ContentRevisionProgress(

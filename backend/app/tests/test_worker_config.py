@@ -11,8 +11,8 @@ from app.core.config import Settings
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKER_QUEUES = {
-    "ai_worker": "ai",
-    "ai_control_worker": "ai_control",
+    "ai_worker": "ai_execution",
+    "ai_control_worker": "ai_orchestration",
     "publication_worker": "publication",
     "publication_control_worker": "publication_control",
     "metrics_worker": "provider_metrics",
@@ -123,13 +123,23 @@ def test_no_combined_worker_or_unrouted_consumer(compose_config):
     assert "worker" not in compose_config["services"]
 
 
+@pytest.mark.parametrize("service_name", ["ai_control_worker", "ai_scheduler"])
+def test_ai_orchestration_does_not_inherit_openai_capabilities(compose_config, service_name):
+    environment = compose_config["services"][service_name]["environment"]
+    assert environment["OPENAI_API_KEY"] == ""
+    assert environment["OPENAI_VECTOR_STORE_ID"] == ""
+    assert compose_config["services"]["ai_worker"]["environment"]["OPENAI_API_KEY"] == (
+        "synthetic-openai-key"
+    )
+
+
 @pytest.mark.parametrize("service_name", ["ai_worker", "ai_control_worker"])
 def test_ai_workers_always_available_with_no_publishing_capability(compose_config, service_name):
     service = compose_config["services"][service_name]
     assert not service.get("profiles")
     assert service["restart"] == "unless-stopped"
     environment = service["environment"]
-    assert environment["WORKER_ROLE"] == WORKER_QUEUES[service_name]
+    assert environment["WORKER_ROLE"] == ("ai" if service_name == "ai_worker" else "ai_control")
     for field in PUBLICATION_FIELDS:
         expected = "false" if field.endswith("_ENABLED") else ""
         assert environment[field] == expected

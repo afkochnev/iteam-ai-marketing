@@ -74,7 +74,7 @@ services:
 
   ai_worker:
     <<: *worker
-    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=ai
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=ai_execution
     restart: unless-stopped
     environment: &ai-worker-environment
       <<: *no-metrics-environment
@@ -90,11 +90,13 @@ services:
 
   ai_control_worker:
     <<: *worker
-    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=ai_control
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --queues=ai_orchestration
     restart: unless-stopped
     environment:
       <<: *ai-worker-environment
       WORKER_ROLE: ai_control
+      OPENAI_API_KEY: ""
+      OPENAI_VECTOR_STORE_ID: ""
 
   ai_scheduler:
     <<: *worker
@@ -104,6 +106,8 @@ services:
       <<: *ai-worker-environment
       WORKER_ROLE: ""
       SCHEDULER_ROLE: ai
+      OPENAI_API_KEY: ""
+      OPENAI_VECTOR_STORE_ID: ""
 
   publication_scheduler:
     <<: *worker

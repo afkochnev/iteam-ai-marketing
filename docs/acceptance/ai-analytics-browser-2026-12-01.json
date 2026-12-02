@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "status": "PASS",
+  "checked_at": "2026-12-01T21:39:33.572635+00:00",
+  "method": "Explicitly authorized Playwright from local Windows terminal",
+  "app_candidate_sha": "ad4964137a841232915b1681c0d5c42d459b6054",
+  "working_release": "74343da2fc3ada98b1fe52c3fd9815e10e29504b",
+  "playwright": "1.65.2",
+  "chromium": "159.0.8154.6",
+  "platform": "win32",
+  "separate_dependency_and_browser_environment": true,
+  "normal_ui_authentication": true,
+  "jwt_or_access_bypass_used": false,
+  "after_login_network_writes": 0,
+  "password_cookie_artifact_scan": "PASS",
+  "trace_har_enabled": false,
+  "production": {
+    "status": "PASS",
+    "checks": [
+      {
+        "name": "normal_authenticated_dashboard_after_javascript",
+        "status": "PASS",
+        "role": "ADMIN"
+      },
+      {
+        "name": "rendered_publication_version_bindings_metrics_source_and_time",
+        "status": "PASS",
+        "publications": 19,
+        "with_metrics": 6,
+        "measured_zero_cells": 9,
+        "missing_cells": 99
+      },
+      {
+        "name": "kpi_values_and_coverage_from_own_periods",
+        "status": "PASS",
+        "count": 1
+      },
+      {
+        "name": "working_release_existing_results_browser_acceptance",
+        "status": "PASS"
+      }
+    ],
+    "publication_count": 19,
+    "with_metrics": 6,
+    "candidate_features_not_yet_deployed": {
+      "filters": true,
+      "missing_columns": [
+        "Лайки",
+        "Подписчики"
+      ]
+    },
+    "raw_local_report_sha256": "7a4a4db17271fd1a592b1e4f091330905415d5a21657f82afe1a35d8f9c3ea53"
+  },
+  "isolated_candidate": {
+    "status": "PASS",
+    "checks": [
+      {
+        "name": "normal_authenticated_dashboard_after_javascript",
+        "status": "PASS",
+        "role": "ADMIN"
+      },
+      {
+        "name": "rendered_publication_version_bindings_metrics_source_and_time",
+        "status": "PASS",
+        "publications": 4,
+        "with_metrics": 4,
+        "measured_zero_cells": 10,
+        "missing_cells": 14
+      },
+      {
+        "name": "kpi_values_and_coverage_from_own_periods",
+        "status": "PASS",
+        "count": 3
+      },
+      {
+        "name": "candidate_channel_period_invalid_filters_and_independent_kpi_scope",
+        "status": "PASS"
+      },
+      {
+        "name": "real_saved_ai_reports_recommendations_and_completed_experiment_visible",
+        "status": "PASS"
+      },
+      {
+        "name": "real_plan_correction_visible_with_exact_source_version",
+        "status": "PASS"
+      }
+    ],
+    "real_model_analysis_count": 3,
+    "completed_experiment_count": 1,
+    "normal_login_setup": {
+      "status": "PASS",
+      "method": "normal_browser_form",
+      "http_only_cookie_received": true,
+      "auth_me_http": 200,
+      "login_requests": 1,
+      "credentials_recorded": false,
+      "trace_har_enabled": false
+    },
+    "raw_local_report_sha256": "fb7d289d3177715be01ec44ffd64cf1ab288f9c6cdd8ae48c64c9c9ca97a58ec"
+  },
+  "production_preservation": {
+    "status": "PASS",
+    "services": 11,
+    "identities_images_started_at_unchanged": true,
+    "schema": "20261128_0041",
+    "legacy_queue_counts": {
+      "metrics": 84,
+      "ai": 1,
+      "ai_live_test": 1
+    }
+  },
+  "screenshots": [
+    {
+      "local_relative_path": "production-final/dashboard-after-javascript.png",
+      "sha256": "a6a38133ac7aca0c571d319ec66485ac1d01f5ff3d99366db0aa63fc12a55723"
+    },
+    {
+      "local_relative_path": "production-final/results-metrics-and-kpi.png",
+      "sha256": "144cbd215b085ffea6981198ec5526f69c869f9b45cc6d3509aefb5e0e029e08"
+    },
+    {
+      "local_relative_path": "production-final/results-source-and-observed-time.png",
+      "sha256": "840f9abd9da8ce7a15b9b485ce9a4c0f2cc808b347047426a5c3c347db260f61"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/dashboard-after-javascript.png",
+      "sha256": "9b88524061e52e221f596ed33730a94f67e951ecbd63b932a201947f7e1ecfa7"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/results-metrics-and-kpi.png",
+      "sha256": "77427bcadc4a55e6b61caa0404858a4f33be0a83c0ed0da8904d809dbd1dff64"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/results-source-and-observed-time.png",
+      "sha256": "066fa2338493009f10972cdb00eba2398dfa0aaf8a75fc883014e260779855cf"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/results-filter-vk.png",
+      "sha256": "2b8d1b1e8baaa585e65dcd0fbded59d954871d073ac9c32bdd88d270b2a6e46e"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/results-filter-telegram.png",
+      "sha256": "fa423e0a2ea9fc01946fc255862d6e111a4a3faad39104ac665e50f6cc3235d7"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/results-empty-period.png",
+      "sha256": "617ca96b0f44722f6fa5e3844cb870245d3f39bdd9515d33dac9635c7516cdc1"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/real-ai-analysis-recommendations-experiments.png",
+      "sha256": "693f15fafaa129dd95b4fb9ae956bd08457c967029f226dcfc75aaac0e6db48f"
+    },
+    {
+      "local_relative_path": "candidate-secure-3/real-plan-correction-waiting-approval.png",
+      "sha256": "d469de92685af32d1ede7a532518c755e1c7971b405d0dfc522c79e14779772c"
+    }
+  ],
+  "production_screenshots_and_page_text_committed": false,
+  "initial_test_failures_preserved": [
+    "candidate: incorrect exact nested-label selector, fixed with accessible combobox role",
+    "candidate-secure: premature direct-login form interaction; fixed by waiting for client auth redirect"
+  ],
+  "ci_fixture_note": "The new CI rendering fixtures are deterministic, with zero model calls. The local candidate above displays separately verified real model results.",
+  "working_deployment_performed": false,
+  "merge_performed": false
+}

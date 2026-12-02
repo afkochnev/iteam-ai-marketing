@@ -1,0 +1,14 @@
+{
+  "name": "iteam-browser-acceptance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/run.mjs",
+    "test:guards": "node --test unit/read-only.test.mjs",
+    "probe": "node scripts/probe.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

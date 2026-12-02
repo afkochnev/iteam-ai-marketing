@@ -34,6 +34,7 @@ from app.services.optimization_proposal_service import (
     OptimizationProposalService,
     validate_action,
 )
+from app.services.performance_analysis_context_service import PerformanceAnalysisContextService
 from app.services.performance_evidence import evidence_fingerprint
 
 
@@ -205,6 +206,23 @@ class FeedbackService:
                 .order_by(CampaignKPI.id)
             )
         )
+        context = PerformanceAnalysisContextService(self.session)
+        kpi_evaluations = await context.kpis(campaign_id, kpis)
+        completed_experiments = await context.completed_experiments(campaign_id)
+        evidence_snapshot_ids = sorted(
+            {str(row.id) for row in snapshots}
+            | {
+                observation["metrics_snapshot_id"]
+                for evaluation in kpi_evaluations
+                for observation in evaluation["observations"]
+                if observation["metrics_snapshot_id"] is not None
+            }
+            | {
+                snapshot_id
+                for experiment in completed_experiments
+                for snapshot_id in experiment["result_data"].get("used_snapshot_ids", [])
+            }
+        )
         timestamps = [row.observed_at for row in snapshots] + [
             row.observed_at for row in feedback if row.observed_at is not None
         ]
@@ -220,7 +238,7 @@ class FeedbackService:
                 "goal": campaign.goal,
                 "strategy": campaign.strategy,
             },
-            "publication_metrics_snapshot_ids": sorted(str(row.id) for row in snapshots),
+            "publication_metrics_snapshot_ids": evidence_snapshot_ids,
             "marketing_feedback_ids": sorted(str(row.id) for row in feedback),
             "campaign_kpi_ids": [str(row.id) for row in kpis],
             "campaign_kpis": [
@@ -236,6 +254,13 @@ class FeedbackService:
                 }
                 for row in kpis
             ],
+            "kpi_evaluations": kpi_evaluations,
+            "completed_experiments": completed_experiments,
+            "completed_experiment_ids": [row["experiment_id"] for row in completed_experiments],
+            "published_content": await context.content(versions),
+            "knowledge_context": await context.knowledge(
+                campaign_id, [version.id for version in versions]
+            ),
             "analysis_period_start": start.isoformat() if start else None,
             "analysis_period_end": end.isoformat() if end else None,
             "publication_plan_context": plan_context,
@@ -305,7 +330,7 @@ class FeedbackService:
             },
             "publication_ids": [str(row.id) for row in publications],
             "content_version_ids": sorted({str(row.content_version_id) for row in publications}),
-            "metrics_snapshot_ids": [str(row.id) for row in snapshots],
+            "metrics_snapshot_ids": evidence_snapshot_ids,
             "metric_sources": sorted({str(row.source) for row in snapshots}),
             "feedback_ids": [str(row.id) for row in feedback],
             "publications_analyzed": len(publications),
@@ -365,7 +390,11 @@ class FeedbackService:
                 .limit(1)
             )
             if (
-                not (snapshot["metrics_snapshot_ids"] or snapshot["feedback_ids"])
+                not (
+                    snapshot["metrics_snapshot_ids"]
+                    or snapshot["feedback_ids"]
+                    or snapshot.get("completed_experiment_ids")
+                )
                 or active is not None
                 or (
                     latest is not None

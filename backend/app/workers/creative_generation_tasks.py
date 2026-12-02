@@ -5,8 +5,10 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import settings
 from app.core.database import create_worker_session_factory
 from app.core.errors import AppError
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE
 from app.integrations.creative_media import (
     CreativeImageGenerationError,
     CreativeImageSize,
@@ -24,7 +26,9 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 
 def dispatch_creative_generation(job_id: UUID) -> None:
-    generate_campaign_illustration.apply_async(args=[str(job_id)], queue="ai", retry=False)
+    generate_campaign_illustration.apply_async(
+        args=[str(job_id)], queue=AI_EXECUTION_QUEUE, retry=False
+    )
 
 
 @celery_app.task(  # type: ignore[misc]
@@ -48,6 +52,8 @@ async def _run_in_worker_loop(job_id: UUID) -> None:
 
 
 async def _recover_in_worker_loop() -> None:
+    if not settings.ai_automation_enabled or settings.ai_automation_campaign_ids:
+        return
     engine, factory = create_worker_session_factory()
     try:
         async with factory.begin() as session:

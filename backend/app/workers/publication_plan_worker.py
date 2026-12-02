@@ -1,5 +1,6 @@
 import asyncio
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -7,10 +8,14 @@ from uuid import UUID
 from agents import Agent, OpenAIResponsesModel, RunConfig, Runner
 from openai import AsyncOpenAI
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import create_worker_session_factory
+from app.models.agent import Agent as AgentRecord
+from app.models.agent import AgentStatus
 from app.models.agent_run import AgentRun, AgentRunStatus
+from app.models.campaign import Campaign, CampaignStatus
 from app.models.content import ContentItem, ContentStatus, ContentType, ContentVersion
 from app.models.publication_plan import (
     PublicationPlan,
@@ -18,9 +23,10 @@ from app.models.publication_plan import (
     PublicationPlanItemStatus,
     PublicationPlanStatus,
 )
-from app.models.task import Task, TaskStatus
+from app.models.task import Task, TaskStatus, TaskType
 from app.schemas.publication_plan import PublicationPlanAgentResult
 from app.services.activity_log_service import ActivityLogService
+from app.services.publication_plan_service import publication_plan_task_snapshot
 from app.workers.celery_app import celery_app
 
 _ID_FRAGMENT = re.compile(
@@ -152,24 +158,119 @@ async def _planner_validation_errors(
     return list(dict.fromkeys(errors))
 
 
+@dataclass(frozen=True)
+class _PlannerContext:
+    run: AgentRun
+    task: Task | None
+    plan: PublicationPlan | None
+    agent: AgentRecord | None
+
+
+async def _locked_context(session: AsyncSession, run_id: UUID) -> _PlannerContext | None:
+    task_id = await session.scalar(select(AgentRun.task_id).where(AgentRun.id == run_id))
+    if task_id is None:
+        return None
+    # Task cancellation/reassignment holds this same row. Do not lock the run
+    # first: enqueue/recovery and cancellation must share a single lock order.
+    task = await session.get(Task, task_id, with_for_update=True, populate_existing=True)
+    run = await session.get(AgentRun, run_id, with_for_update=True, populate_existing=True)
+    if run is None:
+        return None
+    plan = await session.scalar(
+        select(PublicationPlan)
+        .where(PublicationPlan.generated_by_agent_run_id == run.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    agent = await session.get(
+        AgentRecord, run.agent_id, with_for_update=True, populate_existing=True
+    )
+    return _PlannerContext(run, task, plan, agent)
+
+
+def _is_authorized(context: _PlannerContext, task_status: TaskStatus) -> bool:
+    run, task, plan, agent = context.run, context.task, context.plan, context.agent
+    snapshot = run.input_data.get("publication_plan_snapshot")
+    return (
+        task is not None
+        and plan is not None
+        and agent is not None
+        and task.id == run.task_id
+        and task.campaign_id == run.campaign_id == plan.campaign_id
+        and task.assigned_agent_id == run.agent_id == agent.id
+        and task.status is task_status
+        and task.task_type is TaskType.MANUAL
+        and not task.is_internal
+        and task.input_data.get("publication_plan") is True
+        and run.input_data.get("publication_plan_authorization")
+        == publication_plan_task_snapshot(task)
+        and agent.status is AgentStatus.ACTIVE
+        and agent.slug == "marketing_director"
+        and plan.status is PublicationPlanStatus.DRAFT
+        and isinstance(snapshot, dict)
+        and snapshot.get("campaign_id") == str(run.campaign_id)
+    )
+
+
+async def _revoke(session: AsyncSession, context: _PlannerContext) -> None:
+    run, task, plan = context.run, context.task, context.plan
+    run.status = AgentRunStatus.CANCELLED
+    run.completed_at = datetime.now(UTC)
+    run.error_code = "PUBLICATION_PLAN_AUTHORIZATION_REVOKED"
+    run.error_message = "Разрешение на выполнение плана отозвано."
+    if (
+        task is not None
+        and task.status is TaskStatus.IN_PROGRESS
+        and task.id == run.task_id
+        and task.campaign_id == run.campaign_id
+        and task.assigned_agent_id == run.agent_id
+    ):
+        task.status = TaskStatus.CANCELLED
+    await ActivityLogService(session).record(
+        "PUBLICATION_PLAN_GENERATION_REVOKED",
+        operation_key=f"publication-plan-revoked:{run.id}",
+        campaign_id=run.campaign_id,
+        task_id=run.task_id,
+        metadata={"agent_run_id": str(run.id), "plan_id": str(plan.id) if plan else None},
+    )
+    await session.commit()
+
+
+async def _authorized_context(
+    session: AsyncSession, run_id: UUID, *, claiming: bool = False
+) -> _PlannerContext | None:
+    context = await _locked_context(session, run_id)
+    expected_run = AgentRunStatus.QUEUED if claiming else AgentRunStatus.RUNNING
+    if context is None or context.run.status is not expected_run:
+        return None
+    # A generic AgentRun delivered to this task is not a planner command.
+    if context.plan is None:
+        return None
+    if claiming:
+        campaign = await session.get(Campaign, context.run.campaign_id, populate_existing=True)
+        if campaign is None or campaign.status is CampaignStatus.ARCHIVED:
+            await _revoke(session, context)
+            return None
+    expected_task = TaskStatus.READY if claiming else TaskStatus.IN_PROGRESS
+    if not _is_authorized(context, expected_task):
+        await _revoke(session, context)
+        return None
+    return context
+
+
 async def _run(agent_run_id: UUID) -> None:
     engine, factory = create_worker_session_factory()
     try:
         async with factory() as session:
-            run = await session.scalar(
-                select(AgentRun).where(AgentRun.id == agent_run_id).with_for_update()
-            )
-            if run is None or run.status != AgentRunStatus.QUEUED:
+            context = await _authorized_context(session, agent_run_id, claiming=True)
+            if context is None:
                 return
+            run, plan, task = context.run, context.plan, context.task
+            assert plan is not None and task is not None
             run.status = AgentRunStatus.RUNNING
             run.started_at = datetime.now(UTC)
-            plan = await session.scalar(
-                select(PublicationPlan)
-                .where(PublicationPlan.generated_by_agent_run_id == run.id)
-                .with_for_update()
-            )
-            if plan is None:
-                raise RuntimeError("publication plan artifact is missing")
+            task.status = TaskStatus.IN_PROGRESS
+            task.started_at = run.started_at
             await ActivityLogService(session).record(
                 "PUBLICATION_PLAN_GENERATION_STARTED",
                 operation_key=f"publication-plan-started:{run.id}",
@@ -211,6 +312,13 @@ async def _run(agent_run_id: UUID) -> None:
                 output_type=PublicationPlanAgentResult,
             )
             for attempt in range(2):
+                # Cancellation or capability withdrawal between attempts must
+                # prevent another paid request, including the repair request.
+                async with factory() as authorization_session:
+                    context = await _authorized_context(authorization_session, agent_run_id)
+                    if context is None:
+                        return
+                    await authorization_session.commit()
                 repair_attempted = attempt == 1
                 if repair_attempted:
                     prompt = _build_repair_prompt(snapshot, validation_errors, previous_output)
@@ -233,12 +341,16 @@ async def _run(agent_run_id: UUID) -> None:
                         continue
                     raise RuntimeError("PLAN_REPAIR_EXHAUSTED") from exc
                 async with factory() as validation_session:
+                    context = await _authorized_context(validation_session, agent_run_id)
+                    if context is None:
+                        return
                     validation_errors = await _planner_validation_errors(
                         validation_session,
                         output,
                         snapshot,
                         run.campaign_id,
                     )
+                    await validation_session.commit()
                 if not validation_errors:
                     break
                 previous_output = output.model_dump(mode="json")
@@ -259,14 +371,11 @@ async def _run(agent_run_id: UUID) -> None:
         finally:
             await client.close()
         async with factory() as session:
-            run = await session.get(AgentRun, agent_run_id, with_for_update=True)
-            plan = await session.scalar(
-                select(PublicationPlan)
-                .where(PublicationPlan.generated_by_agent_run_id == agent_run_id)
-                .with_for_update()
-            )
-            if run is None or plan is None or run.status != AgentRunStatus.RUNNING:
+            context = await _authorized_context(session, agent_run_id)
+            if context is None:
                 return
+            run, plan, task = context.run, context.plan, context.task
+            assert plan is not None and task is not None
             snapshot = run.input_data["publication_plan_snapshot"]
             validation_errors = await _planner_validation_errors(
                 session, output, snapshot, run.campaign_id
@@ -304,11 +413,9 @@ async def _run(agent_run_id: UUID) -> None:
                 "repair_attempted": repair_attempted,
                 "validation_errors": validation_errors,
             }
-            task = await session.get(Task, run.task_id, with_for_update=True)
-            if task is not None:
-                task.status = TaskStatus.COMPLETED
-                task.completed_at = datetime.now(UTC)
-                task.output_data = {"plan_id": str(plan.id)}
+            task.status = TaskStatus.COMPLETED
+            task.completed_at = datetime.now(UTC)
+            task.output_data = {"plan_id": str(plan.id)}
             await ActivityLogService(session).record(
                 "PUBLICATION_PLAN_GENERATED",
                 operation_key=f"publication-plan-generated:{run.id}",
@@ -322,26 +429,21 @@ async def _run(agent_run_id: UUID) -> None:
             await session.commit()
     except Exception as exc:
         async with factory() as session:
-            run = await session.get(AgentRun, agent_run_id, with_for_update=True)
-            if run is not None and run.status not in {
-                AgentRunStatus.COMPLETED,
-                AgentRunStatus.FAILED,
-            }:
+            context = await _locked_context(session, agent_run_id)
+            if context is not None and context.run.status is AgentRunStatus.CANCELLED:
+                return
+            if context is not None and context.run.status is AgentRunStatus.RUNNING:
+                if not _is_authorized(context, TaskStatus.IN_PROGRESS):
+                    await _revoke(session, context)
+                    return
+                run, plan, task = context.run, context.plan, context.task
+                assert plan is not None and task is not None
                 run.status = AgentRunStatus.FAILED
                 run.error_code = "PUBLICATION_PLAN_GENERATION_FAILED"
                 run.error_message = "Не удалось сформировать план публикаций."
                 run.completed_at = datetime.now(UTC)
-                plan = await session.scalar(
-                    select(PublicationPlan)
-                    .where(PublicationPlan.generated_by_agent_run_id == run.id)
-                    .with_for_update()
-                )
-                if plan is not None:
-                    plan.status = PublicationPlanStatus.DRAFT
-                task = await session.get(Task, run.task_id, with_for_update=True)
-                if task is not None:
-                    task.status = TaskStatus.FAILED
-                    task.error_message = run.error_message
+                task.status = TaskStatus.FAILED
+                task.error_message = run.error_message
                 await ActivityLogService(session).record(
                     "PUBLICATION_PLAN_GENERATION_FAILED",
                     operation_key=f"publication-plan-failed:{run.id}",

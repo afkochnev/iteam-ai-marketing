@@ -1,9 +1,10 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -62,6 +63,9 @@ class Settings(BaseSettings):
     knowledge_index_poll_interval_seconds: float = 2.0
     optimization_analysis_cooldown_hours: int = Field(default=24, gt=0)
     optimization_analysis_scan_interval_seconds: int = Field(default=300, gt=0)
+    ai_automation_enabled: bool = False
+    # Empty means all campaigns only after the explicit enable switch is set.
+    ai_automation_campaign_ids: Annotated[tuple[UUID, ...], NoDecode] = ()
     task_dispatch_interval_seconds: int = 10
     allowed_hosts: str = "localhost,127.0.0.1"
     cors_allowed_origins: str | None = None
@@ -144,6 +148,13 @@ class Settings(BaseSettings):
     def normalize_empty_runtime_role(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
 
+    @field_validator("ai_automation_campaign_ids", mode="before")
+    @classmethod
+    def normalize_ai_automation_campaign_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(item.strip() for item in value.split(",") if item.strip())
+        return value
+
     def validate_scheduler_capabilities(self) -> None:
         self.validate_metrics_capabilities()
         if self.scheduler_role is None:
@@ -154,6 +165,7 @@ class Settings(BaseSettings):
             raise RuntimeError("WORKER_ROLE and SCHEDULER_ROLE must not be combined")
         if self.scheduler_role == "ai":
             self._validate_ai_publication_capabilities("AI scheduler")
+            self._validate_no_openai_capabilities("AI scheduler")
 
     def validate_worker_capabilities(self) -> None:
         self.validate_metrics_capabilities()
@@ -171,6 +183,8 @@ class Settings(BaseSettings):
             raise RuntimeError("WORKER_ROLE is invalid")
         if self.worker_role in {"ai", "ai_control"}:
             self._validate_ai_publication_capabilities("AI worker")
+            if self.worker_role == "ai_control":
+                self._validate_no_openai_capabilities("AI control worker")
             return
         if self.worker_role == "metrics":
             return
@@ -200,6 +214,10 @@ class Settings(BaseSettings):
                     "VK publication worker configuration is invalid; set: "
                     + ", ".join(sorted(set(required)))
                 )
+
+    def _validate_no_openai_capabilities(self, process: str) -> None:
+        if self.openai_api_key or self.openai_vector_store_id:
+            raise RuntimeError(f"{process} OpenAI capability is forbidden")
 
     def _validate_ai_publication_capabilities(self, process: str) -> None:
         publication_capabilities = {

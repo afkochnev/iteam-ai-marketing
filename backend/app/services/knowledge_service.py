@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.runtime_telemetry import AI_EXECUTION_QUEUE
 from app.integrations.openai_knowledge import OpenAIKnowledgeProvider
 from app.models.knowledge import KnowledgeItem, KnowledgeItemStatus
 from app.repositories.knowledge import KnowledgeRepository
@@ -116,7 +117,7 @@ class KnowledgeService:
         try:
             from app.workers.knowledge_worker import index_knowledge_item
 
-            index_knowledge_item.apply_async(args=[str(item.id)], queue="ai")
+            index_knowledge_item.apply_async(args=[str(item.id)], queue=AI_EXECUTION_QUEUE)
         except Exception as exc:
             logger.exception("Knowledge indexing enqueue failed")
             item.status = KnowledgeItemStatus.FAILED

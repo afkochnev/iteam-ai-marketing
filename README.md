@@ -316,10 +316,14 @@ ActivityLog или API-ответах. Ошибки сети с неоднозн
 
 ## Automatic Task Dispatch and Revisions
 
-Celery Beat запускает application `TaskDispatcherService`. Он выбирает READY AI
+После явного `AI_AUTOMATION_ENABLED=true` Celery Beat запускает application `TaskDispatcherService`.
+По умолчанию автоматика выключена; `AI_AUTOMATION_CAMPAIGN_IDS` ограничивает её кампаниями.
+Порядок безопасного ввода описан в [AI commissioning](docs/ai-queue-commissioning.md).
+Dispatcher выбирает READY AI
 tasks через PostgreSQL `FOR UPDATE SKIP LOCKED` и ставит единичный AgentRun в
-очередь. Автоматически выполняются KNOWLEDGE_RESEARCH, WRITE_ARTICLE и
-CREATE_SOCIAL_POSTS; ручные задачи и стратегическое планирование остаются
+очередь `ai_execution`; control jobs поступают в `ai_orchestration`.
+Автоматически выполняются KNOWLEDGE_RESEARCH, WRITE_ARTICLE,
+CREATE_SOCIAL_POSTS, CONTENT_REVISION и ANALYZE_PERFORMANCE; ручные задачи и стратегическое планирование остаются
 явными human actions.
 
 Для Article и Social Post Pack доступен `request-revision`. Backend фиксирует

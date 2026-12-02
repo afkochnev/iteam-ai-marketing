@@ -10,6 +10,9 @@ from kombu import Queue  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
 from app.core.runtime_telemetry import (  # noqa: E402
+    AI_EXECUTION_QUEUE,
+    AI_ORCHESTRATION_QUEUE,
+    LEGACY_AI_QUEUES,
     LEGACY_METRICS_QUEUE,
     MARKETING_EXPERIMENTS_QUEUE,
     PROVIDER_METRICS_QUEUE,
@@ -43,20 +46,22 @@ celery_app.conf.update(
     task_default_exchange="unrouted",
     task_default_routing_key="unrouted",
     task_create_missing_queues=False,
-    # Keep observing the historical queue without subscribing new workers to it by default.
+    # Historical lists stay observable; even an explicit -Q cannot consume them.
     task_queues=tuple(
-        Queue(name, routing_key=name) for name in QUEUES if name != LEGACY_METRICS_QUEUE
+        Queue(name, routing_key=name)
+        for name in QUEUES
+        if name != LEGACY_METRICS_QUEUE and name not in LEGACY_AI_QUEUES
     ),
     task_routes={
-        "execute_agent_run": {"queue": "ai"},
-        "index_knowledge_item": {"queue": "ai"},
-        "discover_performance_analyses": {"queue": "ai_control"},
-        "dispatch_ready_tasks": {"queue": "ai_control"},
-        "recover_stuck_ai_tasks": {"queue": "ai_control"},
-        "generate_feedback_analysis": {"queue": "ai"},
-        "generate_publication_plan": {"queue": "ai"},
-        "generate_campaign_illustration": {"queue": "ai"},
-        "recover_stale_creative_generation": {"queue": "ai_control"},
+        "execute_agent_run": {"queue": AI_EXECUTION_QUEUE},
+        "index_knowledge_item": {"queue": AI_EXECUTION_QUEUE},
+        "discover_performance_analyses": {"queue": AI_ORCHESTRATION_QUEUE},
+        "dispatch_ready_tasks": {"queue": AI_ORCHESTRATION_QUEUE},
+        "recover_stuck_ai_tasks": {"queue": AI_ORCHESTRATION_QUEUE},
+        "generate_feedback_analysis": {"queue": AI_EXECUTION_QUEUE},
+        "generate_publication_plan": {"queue": AI_EXECUTION_QUEUE},
+        "generate_campaign_illustration": {"queue": AI_EXECUTION_QUEUE},
+        "recover_stale_creative_generation": {"queue": AI_ORCHESTRATION_QUEUE},
         "publish_telegram_publication": {"queue": "publication"},
         "publish_vk_publication": {"queue": "publication"},
         "dispatch_due_publications": {"queue": "publication_control"},

@@ -1,0 +1,145 @@
+{
+  "captured_at": "2026-12-01T20:03:53.566639+00:00",
+  "status": "PASS",
+  "mode": "read_only_http_get",
+  "auth_method": "ephemeral_internal_service_session_existing_signing_credential",
+  "working_release": "74343da2fc3ada98b1fe52c3fd9815e10e29504b",
+  "business_ready": true,
+  "campaign_id": "96ff146e-50ae-4168-8cd7-ca111a3517c5",
+  "channels": {
+    "ALL": {
+      "total_published": 19,
+      "with_metrics": 6,
+      "totals": {
+        "views": 165,
+        "impressions": null,
+        "reactions": 2,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "clicks": null,
+        "subscribers": null
+      },
+      "metric_coverage": {
+        "views": 0.2631578947368421,
+        "impressions": 0.0,
+        "reactions": 0.05263157894736842,
+        "likes": 0.21052631578947367,
+        "comments": 0.2631578947368421,
+        "shares": 0.21052631578947367,
+        "clicks": 0.0,
+        "subscribers": 0.0
+      },
+      "kpis": [
+        {
+          "kpi_id": "5c6f4d97-45d8-4b39-9c91-ace8f374cd54",
+          "metric": "VIEWS",
+          "channel": "TELEGRAM",
+          "target_value": "100",
+          "comparison": "GTE",
+          "period_start": "2026-09-25T22:00:00Z",
+          "period_end": "2026-10-09T21:59:00Z",
+          "observed_value": null,
+          "target_met": null,
+          "observed_publication_count": 0,
+          "eligible_publication_count": 5,
+          "coverage_ratio": 0.0,
+          "limitation": "Недостаточно исходных данных для метрики."
+        }
+      ]
+    },
+    "VK": {
+      "total_published": 7,
+      "with_metrics": 5,
+      "totals": {
+        "views": 165,
+        "impressions": null,
+        "reactions": null,
+        "likes": 0,
+        "comments": 0,
+        "shares": 0,
+        "clicks": null,
+        "subscribers": null
+      },
+      "metric_coverage": {
+        "views": 0.7142857142857143,
+        "impressions": 0.0,
+        "reactions": 0.0,
+        "likes": 0.5714285714285714,
+        "comments": 0.5714285714285714,
+        "shares": 0.5714285714285714,
+        "clicks": 0.0,
+        "subscribers": 0.0
+      },
+      "kpis": [
+        {
+          "kpi_id": "5c6f4d97-45d8-4b39-9c91-ace8f374cd54",
+          "metric": "VIEWS",
+          "channel": "TELEGRAM",
+          "target_value": "100",
+          "comparison": "GTE",
+          "period_start": "2026-09-25T22:00:00Z",
+          "period_end": "2026-10-09T21:59:00Z",
+          "observed_value": null,
+          "target_met": null,
+          "observed_publication_count": 0,
+          "eligible_publication_count": 5,
+          "coverage_ratio": 0.0,
+          "limitation": "Недостаточно исходных данных для метрики."
+        }
+      ]
+    },
+    "TELEGRAM": {
+      "total_published": 12,
+      "with_metrics": 1,
+      "totals": {
+        "views": null,
+        "impressions": null,
+        "reactions": 2,
+        "likes": null,
+        "comments": 0,
+        "shares": null,
+        "clicks": null,
+        "subscribers": null
+      },
+      "metric_coverage": {
+        "views": 0.0,
+        "impressions": 0.0,
+        "reactions": 0.08333333333333333,
+        "likes": 0.0,
+        "comments": 0.08333333333333333,
+        "shares": 0.0,
+        "clicks": 0.0,
+        "subscribers": 0.0
+      },
+      "kpis": [
+        {
+          "kpi_id": "5c6f4d97-45d8-4b39-9c91-ace8f374cd54",
+          "metric": "VIEWS",
+          "channel": "TELEGRAM",
+          "target_value": "100",
+          "comparison": "GTE",
+          "period_start": "2026-09-25T22:00:00Z",
+          "period_end": "2026-10-09T21:59:00Z",
+          "observed_value": null,
+          "target_met": null,
+          "observed_publication_count": 0,
+          "eligible_publication_count": 5,
+          "coverage_ratio": 0.0,
+          "limitation": "Недостаточно исходных данных для метрики."
+        }
+      ]
+    }
+  },
+  "verified": [
+    "aggregate arithmetic across ALL/VK/TELEGRAM",
+    "channel partition",
+    "empty period NULL totals",
+    "invalid period HTTP422",
+    "exact accepted publication/content version bindings",
+    "PROVIDER source and observation timestamps",
+    "NULL versus measured zero",
+    "independent KPI arithmetic within each KPI period/channel"
+  ],
+  "raw_local_evidence_sha256": "1a34ec33f53ee7966d01629732db3a8cb4bbaf6b5277dc0b42d804f52ae21e2b"
+}

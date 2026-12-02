@@ -64,6 +64,8 @@ def run_acceptance(full_backend: bool):
                     "VK_CANARY_PUBLICATION_ID=",
                     "VK_OWNER_ID=",
                     "TASK_DISPATCH_INTERVAL_SECONDS=1",
+                    "AI_AUTOMATION_ENABLED=true",
+                    "AI_AUTOMATION_CAMPAIGN_IDS=",
                     "ACCEPTANCE_DENY_PROVIDERS=1",
                     "PYTHONPATH=/acceptance:/app",
                 ]
@@ -116,7 +118,7 @@ def run_acceptance(full_backend: bool):
             if service == "ai_control_worker":
                 override += [
                     "    command: celery -A app.workers.celery_app:celery_app worker "
-                    "--queues=ai_control --concurrency=1 --loglevel=INFO"
+                    "--queues=ai_orchestration --concurrency=1 --loglevel=INFO"
                 ]
             if service == "frontend":
                 override += [

@@ -11,7 +11,7 @@ Use `scripts/runtime-status.sh` for read-only container state/health. It does no
 
 READY task → autonomous AI execution → content/revision → human approval of exact version → scheduled Publication → automatic due dispatch → delivery or operator-visible failure. Work through campaigns/content/publications UI; no Codex intervention is needed for normal scheduling, cancellation or reconciliation.
 
-AI consumes only ai/ai_control and has publishing credentials disabled. Publishing/metrics consume only publication/publication_control/metrics and have OpenAI credentials disabled. Each scheduler has its own schedules. Provider enabled does not mean approval or worker readiness; the dashboard reports data/capabilities, not an inferred heartbeat.
+AI consumes only ai_execution/ai_orchestration and has publishing credentials disabled. Control and scheduler processes also have OpenAI credentials disabled. AI automation defaults off and can be restricted to approved campaign UUIDs; see [AI commissioning](ai-queue-commissioning.md). Publishing/metrics consume only publication/publication_control/provider_metrics/marketing_experiments and have OpenAI credentials disabled. Historical ai/ai_control/ai_live_test/metrics remain untouched and cannot be selected by current workers. Each scheduler has its own schedules. Provider enabled does not mean approval or worker readiness; the dashboard reports data/capabilities, not an inferred heartbeat.
 
 ## Downtime and overdue slots
 

@@ -55,7 +55,7 @@ async def main():
 asyncio.run(main())
 from kombu import Queue
 from app.workers.celery_app import celery_app
-messages=[('execute_agent_run',[str(uid(5))],'ai'),('recover_stuck_ai_tasks',[],'ai_control'),('dispatch_ready_tasks',[],'ai_control'),('publish_telegram_publication',[str(uid(15)),str(uid(15))],'publication'),('publish_vk_publication',[str(uid(16)),str(uid(16))],'publication'),('recover_stuck_publications',[],'publication_control'),('sync_recent_publication_metrics',[],'metrics')]
+messages=[('execute_agent_run',[str(uid(5))],'ai_execution'),('recover_stuck_ai_tasks',[],'ai_orchestration'),('dispatch_ready_tasks',[],'ai_orchestration'),('publish_telegram_publication',[str(uid(15)),str(uid(15))],'publication'),('publish_vk_publication',[str(uid(16)),str(uid(16))],'publication'),('recover_stuck_publications',[],'publication_control'),('sync_recent_publication_metrics',[],'metrics')]
 for index,(task,args,queue) in enumerate(messages,101):
  # Seed the retired queue only as an explicit synthetic fixture.
  destination=Queue('metrics',routing_key='metrics') if queue=='metrics' else queue
@@ -154,7 +154,7 @@ async def main():
 asyncio.run(main())
 try:
  from app.workers.celery_app import celery_app
- celery_app.send_task('dispatch_ready_tasks',queue='ai_control')
+ celery_app.send_task('dispatch_ready_tasks',queue='ai_orchestration')
 except RuntimeAdmissionError as error:
  assert str(error)=='RUNTIME_PASSIVE'
  blocked.append('producer')

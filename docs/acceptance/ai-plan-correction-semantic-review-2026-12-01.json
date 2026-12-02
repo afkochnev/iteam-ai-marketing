@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "status": "PASS",
+  "review_type": "Independent engineering semantic review of persisted real-model plan items",
+  "scope": "Disposable campaign; synthetic approved source article; real gpt-5.6 worker; human plan approval pending",
+  "plan_id": "29bb66e6-43c9-4896-ad6b-2da4747d6141",
+  "agent_run_id": "0aea6698-e43c-4f67-b942-0a26fb3142c2",
+  "analysis_id": "ad23fe88-ac1c-46b5-ad80-9043a1dff2fa",
+  "model": "gpt-5.6",
+  "accepted_result_sha256": "00566dff0ffb50e7c3c765a4154592d6fecc35733a0948bd037287e9c30f33b2",
+  "frozen_accepted_report_sha256": "b80beb0cbb3a7d2e0fac96ea529f0471cfd5a5b0c491ac9405fbfb54f34a5728",
+  "canonical_items_sha256": "02a7aafe131ab62d99820061bba4225f1e447f817599f998e9e22864c13a8ba7",
+  "checks": [
+    {
+      "check": "Corrected accepted report is the actual frozen planner context",
+      "status": "PASS",
+      "evidence": "Full accepted report equality is asserted by verify-plan; accepted result hash matches the third semantic review."
+    },
+    {
+      "check": "No winner, causal effect, promised numeric lift, sales or ROI invented",
+      "status": "PASS",
+      "evidence": "Both briefs propose verification and interpretation rules; neither item declares the observed groups a validated title experiment."
+    },
+    {
+      "check": "Exact article claims support both editorial items",
+      "status": "PASS",
+      "items": [
+        {
+          "item_id": "00ae73a8-1aa2-4755-a7e6-c70163f4c678",
+          "channel": "TELEGRAM",
+          "source_content_version_id": "5c0042c3-e193-4e8d-925e-3be5d535d09e",
+          "source_claim_ids": [
+            "article_5c0042c3_p01",
+            "article_5c0042c3_p02",
+            "article_5c0042c3_p03"
+          ],
+          "assessment": "p01 requires predeclared intervention/version/metric/window; p02 exact variant attribution; p03 comparable channel/time/audience. The checklist and its brief preserve these limits."
+        },
+        {
+          "item_id": "1dedd72f-d77d-4e4b-a704-21fea1c2b780",
+          "channel": "VK",
+          "source_content_version_id": "5c0042c3-e193-4e8d-925e-3be5d535d09e",
+          "source_claim_ids": [
+            "article_5c0042c3_p04",
+            "article_5c0042c3_p05"
+          ],
+          "assessment": "p04 distinguishes measured zero from missing inputs and forbids deriving CTR/sales/ROI from views; p05 requires coverage review and a separate human decision. The proposed decision matrix preserves these rules."
+        }
+      ]
+    },
+    {
+      "check": "Persistence, API visibility and human gate",
+      "status": "PASS",
+      "evidence": "Task COMPLETED; two persisted PLANNED items; plan WAITING_APPROVAL; authenticated detail/list API 200; no plan approval or publication requested."
+    },
+    {
+      "check": "Existing publication rows preserved",
+      "status": "PASS",
+      "evidence": "The campaign publication IDs, statuses, exact versions and external IDs match the pre-generation snapshot."
+    }
+  ],
+  "limitations": [
+    "This accepts generation and grounding of a proposed media plan, not marketing effectiveness or execution of the next experiment.",
+    "Source article is explicitly synthetic and approved only inside the disposable lab.",
+    "The plan remains WAITING_APPROVAL; no posts were generated or published by this phase."
+  ],
+  "evidence_report": "ai-analytics-evidence-20261201/ai-analytics-report.json#real_model_plan_correction"
+}

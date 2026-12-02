@@ -29,13 +29,17 @@ def dispatch_due_publications() -> None:
 
 
 async def _dispatch() -> None:
+    if not settings.ai_automation_enabled:
+        return
     # Embedded Celery beat executes each invocation on a fresh asyncio loop.
     # A loop-local NullPool prevents asyncpg connections from crossing loops.
     loop_engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
         session_factory = async_sessionmaker(loop_engine, expire_on_commit=False)
         async with session_factory() as session:
-            await TaskDispatcherService(session).dispatch_ready_tasks()
+            await TaskDispatcherService(session).dispatch_ready_tasks(
+                campaign_ids=settings.ai_automation_campaign_ids or None
+            )
     except Exception as error:
         report_exception(error, event="dispatcher_failed")
         raise
@@ -115,6 +119,8 @@ def discover_performance_analyses() -> None:
 
 
 async def _discover_performance_analyses() -> None:
+    if not settings.ai_automation_enabled:
+        return
     from app.services.performance_analysis_discovery_service import (
         PerformanceAnalysisDiscoveryService,
     )
@@ -123,6 +129,8 @@ async def _discover_performance_analyses() -> None:
     try:
         factory = async_sessionmaker(loop_engine, expire_on_commit=False)
         async with factory() as session:
-            await PerformanceAnalysisDiscoveryService(session).discover()
+            await PerformanceAnalysisDiscoveryService(session).discover(
+                campaign_ids=settings.ai_automation_campaign_ids or None
+            )
     finally:
         await loop_engine.dispose()

@@ -13,6 +13,10 @@ from uuid import uuid4
 LEGACY_METRICS_QUEUE = "metrics"
 PROVIDER_METRICS_QUEUE = "provider_metrics"
 MARKETING_EXPERIMENTS_QUEUE = "marketing_experiments"
+LEGACY_AI_QUEUES = frozenset({"ai", "ai_control", "ai_live_test"})
+AI_EXECUTION_QUEUE = "ai_execution"
+AI_ORCHESTRATION_QUEUE = "ai_orchestration"
+AI_ISOLATED_QUEUE = "ai_isolated"
 
 QUEUES = (
     "ai",
@@ -24,6 +28,9 @@ QUEUES = (
     PROVIDER_METRICS_QUEUE,
     MARKETING_EXPERIMENTS_QUEUE,
     "unrouted",
+    AI_EXECUTION_QUEUE,
+    AI_ORCHESTRATION_QUEUE,
+    AI_ISOLATED_QUEUE,
 )
 WORKER_ROLES = (
     "ai",

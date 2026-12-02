@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +20,9 @@ class TaskRecoveryService:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def recover_stuck(self, *, limit: int = 50) -> list[AgentRun]:
+    async def recover_stuck(
+        self, *, limit: int = 50, campaign_ids: tuple[UUID, ...] | None = None
+    ) -> list[AgentRun]:
         require_active_runtime()
         cutoff = datetime.now(UTC) - timedelta(seconds=settings.task_stuck_after_seconds)
         runs = list(
@@ -32,6 +35,7 @@ class TaskRecoveryService:
                         Task.status == TaskStatus.IN_PROGRESS,
                         AgentRun.started_at.is_not(None),
                         AgentRun.started_at < cutoff,
+                        *([Task.campaign_id.in_(campaign_ids)] if campaign_ids is not None else []),
                     )
                     .with_for_update(skip_locked=True)
                     .limit(limit)
@@ -70,10 +74,14 @@ class TaskRecoveryService:
                 await fail_linked_analysis(self.session, run)
             recovered.append(run)
         await self.session.commit()
-        recovered.extend(await self.recover_unenqueued_optimization_runs(limit=limit))
+        recovered.extend(
+            await self.recover_unenqueued_optimization_runs(limit=limit, campaign_ids=campaign_ids)
+        )
         return recovered
 
-    async def recover_unenqueued_optimization_runs(self, *, limit: int = 50) -> list[AgentRun]:
+    async def recover_unenqueued_optimization_runs(
+        self, *, limit: int = 50, campaign_ids: tuple[UUID, ...] | None = None
+    ) -> list[AgentRun]:
         """Re-deliver durable applied work; never prepare a replacement artifact.
 
         A broker acknowledgement is not atomic with the database commit. Recovery
@@ -113,6 +121,7 @@ class TaskRecoveryService:
                 .where(
                     AgentRun.status == AgentRunStatus.QUEUED,
                     AgentRun.queue_job_id.is_(None),
+                    *([Task.campaign_id.in_(campaign_ids)] if campaign_ids is not None else []),
                     or_(
                         (Task.status == TaskStatus.READY) & Task.task_type.in_(AUTO_TASK_TYPES),
                         applied_plan,
@@ -120,7 +129,9 @@ class TaskRecoveryService:
                     ),
                 )
                 .order_by(AgentRun.created_at, AgentRun.id)
-                .with_for_update(of=AgentRun, skip_locked=True)
+                # Claim and specialized enqueue take Task -> AgentRun. Never
+                # hold a run and then wait on its task: skip either busy row.
+                .with_for_update(of=[Task.id, AgentRun.id], skip_locked=True)
                 .execution_options(populate_existing=True)
                 .limit(1)
             )
