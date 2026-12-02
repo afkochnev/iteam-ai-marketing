@@ -12,6 +12,7 @@ from app.models.marketing_experiment import (
 
 class ExperimentConfiguration(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    hypothesis_version_id: UUID | None = None
     baseline_start: AwareDatetime
     baseline_end: AwareDatetime
     experiment_start: AwareDatetime
@@ -49,6 +50,7 @@ class ExperimentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     campaign_id: UUID
+    hypothesis_version_id: UUID | None = None
     source_optimization_action_id: UUID
     proposal_id: UUID
     feedback_analysis_id: UUID

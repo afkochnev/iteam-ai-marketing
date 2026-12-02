@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.hypothesis_lifecycle import HypothesisExperiment
 from app.models.marketing_experiment import (
     ExperimentPublicationRole,
     ExperimentStatus,
@@ -71,7 +72,12 @@ class ExperimentService:
             ),
         )
         assert result.experiment_id is not None
-        return await self.response(await self.get(result.experiment_id))
+        experiment = await self.get(result.experiment_id)
+        from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
+
+        response = await self.response(experiment)
+        await HypothesisLifecycleService(self.session).authorize_bound_experiment(experiment, user)
+        return response
 
     async def apply_locked(
         self,
@@ -93,7 +99,13 @@ class ExperimentService:
             campaign_id=campaign.id,
             source_optimization_action_id=action.id,
             **spec.model_dump(),
-            **config.model_dump(exclude={"baseline_publication_ids", "experiment_publication_ids"}),
+            **config.model_dump(
+                exclude={
+                    "baseline_publication_ids",
+                    "experiment_publication_ids",
+                    "hypothesis_version_id",
+                }
+            ),
             status=ExperimentStatus.DRAFT,
             created_by_user_id=user.id,
             limitations=[],
@@ -101,6 +113,12 @@ class ExperimentService:
         )
         self.session.add(experiment)
         await self.session.flush()
+        if config.hypothesis_version_id is not None:
+            from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
+
+            await HypothesisLifecycleService(self.session).bind_experiment(
+                campaign.id, config.hypothesis_version_id, experiment, user
+            )
         for role, ids in [
             (ExperimentPublicationRole.BASELINE, config.baseline_publication_ids),
             (ExperimentPublicationRole.EXPERIMENT, config.experiment_publication_ids),
@@ -188,10 +206,12 @@ class ExperimentService:
         values = {
             key: getattr(row, key) for key in ExperimentResponse.model_fields if hasattr(row, key)
         }
+        subject = await self.session.get(HypothesisExperiment, row.id)
         return ExperimentResponse(
             **values,
             proposal_id=proposal.id,
             feedback_analysis_id=proposal.feedback_analysis_id,
+            hypothesis_version_id=subject.version_id if subject else None,
             publications=[
                 ExperimentPublicationResponse.model_validate(link) for link in await self.links(row)
             ],
@@ -221,7 +241,10 @@ class ExperimentService:
         return row
 
     async def approve(self, experiment_id: UUID, user: User) -> ExperimentResponse:
+        from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
+
         row = await self.locked(experiment_id)
+        await HypothesisLifecycleService(self.session).authorize_bound_experiment(row, user)
         if row.status is ExperimentStatus.CANCELLED:
             raise AppError("EXPERIMENT_CANCELLED", "Отменённый эксперимент нельзя запустить.", 409)
         if row.status in {
@@ -231,6 +254,7 @@ class ExperimentService:
         }:
             await self.session.commit()
             return await self.response(row)
+        await HypothesisLifecycleService(self.session).authorize_experiment_start(row, user)
         action = await self.session.get(
             CampaignOptimizationAction, row.source_optimization_action_id
         )
@@ -268,7 +292,10 @@ class ExperimentService:
         return await self.response(row)
 
     async def cancel(self, experiment_id: UUID, user: User) -> ExperimentResponse:
+        from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
+
         row = await self.locked(experiment_id)
+        await HypothesisLifecycleService(self.session).authorize_bound_experiment(row, user)
         if row.status is ExperimentStatus.COMPLETED:
             raise AppError(
                 "EXPERIMENT_ALREADY_COMPLETED", "Завершённый эксперимент нельзя отменить.", 409

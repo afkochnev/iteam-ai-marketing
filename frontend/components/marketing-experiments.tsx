@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { experimentsApi, optimizationApi, publicationsApi, type ExperimentConfiguration, type MarketingExperiment, type OptimizationAction, type Publication } from "@/lib/api";
 import { FriendlyError } from "@/components/friendly-error";
+import { HypothesisVersionPicker, type HypothesisBindingChoice } from "@/components/hypothesis-version-picker";
 
 const refreshEvent = "marketing-experiment-created";
 const states = {DRAFT: "Черновик", APPROVED: "Утверждён", RUNNING: "Наблюдение идёт", COMPLETED: "Завершён", CANCELLED: "Отменён"};
@@ -17,6 +18,7 @@ export function ExperimentCreateForm({action, campaignId, archived, onCreated}: 
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const [hypothesisBinding, setHypothesisBinding] = useState<HypothesisBindingChoice>({versionId: null, pending: false, valid: true});
   const spec = action.experiment_spec;
   useEffect(() => {let active = true; void publicationsApi.listCampaign(campaignId).then(rows => {if (active) setPublications(rows);}).catch(reason => {if (active) setError(reason);}); return () => {active = false;};}, [campaignId]);
   if (!spec) return null;
@@ -28,10 +30,11 @@ export function ExperimentCreateForm({action, campaignId, archived, onCreated}: 
     update(current => checked ? [...current, id] : current.filter(value => value !== id));
   }
   async function create() {
-    if (pending.current || archived || !validDates || !baseline.length || !experiment.length) return;
+    if (pending.current || archived || !validDates || !baseline.length || !experiment.length || hypothesisBinding.pending || !hypothesisBinding.valid) return;
     pending.current = true; setBusy(true); setError(null);
     try {
       const config: ExperimentConfiguration = {...Object.fromEntries(Object.entries(dates).map(([key, value]) => [key, new Date(value).toISOString()])) as Pick<ExperimentConfiguration, "baseline_start" | "baseline_end" | "experiment_start" | "experiment_end">, baseline_publication_ids: baseline, experiment_publication_ids: experiment};
+      if (hypothesisBinding.versionId) config.hypothesis_version_id = hypothesisBinding.versionId;
       await optimizationApi.apply(action.id, null, config);
       window.dispatchEvent(new Event(refreshEvent));
       await onCreated();
@@ -44,12 +47,13 @@ export function ExperimentCreateForm({action, campaignId, archived, onCreated}: 
     <label>Предлагаемое изменение<textarea readOnly value={spec.proposed_change} /></label>
     <label>Метрика<input readOnly value={spec.success_metric} /></label>
     {spec.minimum_observation_requirement && <p>Минимальное требование: {spec.minimum_observation_requirement}</p>}
+    <HypothesisVersionPicker campaignId={campaignId} disabled={busy || archived} onChange={setHypothesisBinding} />
     {Object.entries(dateLabels).map(([key, label]) => <label key={key}>{label}<input type="datetime-local" required disabled={busy || archived} value={dates[key as keyof typeof dates]} onChange={event => setDates(current => ({...current, [key]: event.target.value}))} /></label>)}
     {completeDates && !validDates && <p role="alert">Периоды должны быть последовательными: начало baseline &lt; конец baseline ≤ начало experiment &lt; конец experiment.</p>}
     {(["BASELINE", "EXPERIMENT"] as const).map(role => <fieldset key={role} disabled={busy || archived}><legend>{role === "BASELINE" ? "Baseline публикации" : "Experiment публикации"}</legend>{publications.map(publication => <label key={publication.id}><input type="checkbox" checked={(role === "BASELINE" ? baseline : experiment).includes(publication.id)} disabled={(role === "BASELINE" ? experiment : baseline).includes(publication.id)} onChange={event => choose(publication.id, event.target.checked, role)} />{publication.id} · {publication.channel} · {publication.status} · версия {publication.content_version_id}</label>)}</fieldset>)}
     {!publications.length && <p>Для эксперимента нужны существующие публикации обеих групп.</p>}
     {Boolean(error) && <FriendlyError error={error} />}
-    <button disabled={busy || archived || !validDates || !baseline.length || !experiment.length} onClick={create}>Создать черновик эксперимента</button>
+    <button disabled={busy || archived || !validDates || !baseline.length || !experiment.length || hypothesisBinding.pending || !hypothesisBinding.valid} onClick={create}>Создать черновик эксперимента</button>
   </section>;
 }
 
@@ -77,6 +81,7 @@ export function MarketingExperimentsPanel({campaignId, archived}: {campaignId: s
     {!rows.length && <p>Эксперименты ещё не созданы.</p>}
     {rows.map(row => <article className="card" id={`experiment-${row.id}`} tabIndex={-1} key={row.id} aria-label={`Эксперимент: ${row.hypothesis}`}>
       <h4>{row.hypothesis}</h4><p>{row.proposed_change}</p><p>Метрика: {row.success_metric} · Статус: {states[row.status]}</p>
+      {row.hypothesis_version_id ? <p>Точная версия гипотезы: {row.hypothesis_version_id}</p> : <p>Прежний эксперимент: версия гипотезы V2 не привязана.</p>}
       <p>Baseline: {new Date(row.baseline_start).toLocaleString()} — {new Date(row.baseline_end).toLocaleString()}</p>
       <p>Experiment: {new Date(row.experiment_start).toLocaleString()} — {new Date(row.experiment_end).toLocaleString()}</p>
       {row.minimum_observation_requirement && <p>Минимальное требование: {row.minimum_observation_requirement}</p>}
