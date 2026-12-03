@@ -19,6 +19,13 @@ const API_READS = [
   new RegExp(`^/optimization-actions/${UUID}/provenance$`),
 ];
 
+function scopedKnowledgeRead(path, url) {
+  if (path !== '/knowledge-packs' || url.hash) return false;
+  const entries = [...url.searchParams.entries()];
+  return entries.length === 1 && entries[0][0] === 'task_id'
+    && new RegExp(`^${UUID}$`).test(entries[0][1]);
+}
+
 function parseURL(value) {
   if (typeof value !== 'string' || /[\u0000-\u0020\u007f\\]/u.test(value)) return null;
   // URL normalizes empty userinfo away, so reject it before parsing as well.
@@ -85,7 +92,7 @@ export function createReadOnlyPolicy({ frontendURL, apiURL, allowLogin = false }
       }
       if (!SAFE_METHODS.has(method)) return { allowed: false, reason: 'write_method' };
       // Avoid encoded-path aliases; approved application endpoints contain no escapes.
-      if (!API_READS.some(pattern => pattern.test(relativeAPIPath))) {
+      if (!API_READS.some(pattern => pattern.test(relativeAPIPath)) && !scopedKnowledgeRead(relativeAPIPath, url)) {
         return { allowed: false, reason: 'unapproved_api_path' };
       }
       return { allowed: true, reason: 'read_only_api' };
@@ -108,7 +115,7 @@ export function createReadOnlyPolicy({ frontendURL, apiURL, allowLogin = false }
     }
     const relativeAPIPath = apiPath(path);
     const knownAPI = relativeAPIPath === '/auth/login'
-      || (relativeAPIPath !== null && API_READS.some(pattern => pattern.test(relativeAPIPath)));
+      || (relativeAPIPath !== null && (API_READS.some(pattern => pattern.test(relativeAPIPath)) || scopedKnowledgeRead(relativeAPIPath, url)));
     // Unknown paths may themselves contain credentials; retain only known routes.
     const knownFrontend = url.origin === frontend.url.origin
       && (/^\/(?:login|register|campaigns|content|tasks|approvals|agents|publications)?\/?$/u.test(path)

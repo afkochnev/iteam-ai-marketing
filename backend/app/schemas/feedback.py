@@ -71,6 +71,7 @@ class FeedbackAnalysisResponse(BaseModel):
     model_request_limit: int | None = None
     model_requests_used: int = 0
     freshness: dict[str, object] | None = None
+    claim_verification: dict[str, object] | None = None
     trigger_source: str | None = None
     interpretations: list[dict[str, object]] = Field(default_factory=list)
     agent_run_id: UUID | None
@@ -175,15 +176,29 @@ class FeedbackInterpretation(BaseModel):
     limitations: list[str] = Field(max_length=20)
 
 
+class FeedbackNumericClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    claim_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    label: str = Field(default="", max_length=240)
+    calculation_id: str = Field(min_length=1, max_length=200)
+    asserted_value: str | None = Field(max_length=180)
+    source_ids: list[str] = Field(min_length=1, max_length=300)
+    assertion_type: Literal["DESCRIPTIVE", "CORRELATION", "CAUSAL"]
+
+
 class FeedbackAnalystResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     summary: str = Field(min_length=1, max_length=4000)
     findings: list[FeedbackFinding] = Field(max_length=12)
     interpretations: list[FeedbackInterpretation] = Field(default_factory=list, max_length=12)
+    numeric_claims: list[FeedbackNumericClaim] = Field(default_factory=list, max_length=40)
 
     @model_validator(mode="after")
     def validate_interpretations(self) -> "FeedbackAnalystResult":
+        if len({item.claim_id for item in self.numeric_claims}) != len(self.numeric_claims):
+            raise PydanticCustomError("claim_id_duplicate", "numeric claim IDs must be unique")
         for item in self.interpretations:
             if any(index < 0 or index >= len(self.findings) for index in item.supporting_findings):
                 raise PydanticCustomError(

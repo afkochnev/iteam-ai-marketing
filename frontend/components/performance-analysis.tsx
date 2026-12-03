@@ -4,6 +4,7 @@ import type { FeedbackAnalysis, ReanalysisRequest } from "@/lib/api";
 import Link from "next/link";
 import { useState } from "react";
 import { formatDateTime } from "@/lib/campaigns";
+import { AnalysisClaims } from "@/components/analysis-claims";
 
 const freshnessLabels = {CURRENT: "Актуален", CONTEXT_CHANGED: "Контекст изменился", NEW_EVIDENCE: "Появились новые данные", UNKNOWN: "Актуальность неизвестна"};
 
@@ -47,6 +48,7 @@ export function PerformanceAnalysisDetails({analysis, archived, retry, reanalyze
         {error && <p role="alert">{error}</p>}
       </>}
     </div>
+    <AnalysisClaims analysis={analysis} />
     <p>{analysis.trigger_source === "AUTOMATIC" ? "AUTOMATIC · Сформирован автоматически" : analysis.trigger_source === "MANUAL" ? "MANUAL · По запросу" : "Исторический анализ"} · Стратегия v{analysis.strategy_version}</p>
     <p>Evidence: {analysis.evidence_fingerprint?.slice(0, 12) ?? "не указан"} · {metrics?.length ?? 0} метрик / {feedback?.length ?? 0} отзывов</p>
     {quality && <><p>Покрытие: {quality.publications_with_metrics ?? 0} / {quality.published_publication_count ?? 0} публикаций; отзывов: {quality.human_feedback_count ?? 0}</p>{Object.entries(quality.raw_metric_coverage ?? {}).map(([metric, ratio]) => <span key={metric}>{metric}: {Math.round(ratio * 100)}% · </span>)}</>}

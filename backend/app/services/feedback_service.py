@@ -28,7 +28,8 @@ from app.models.user import User, UserRole
 from app.repositories.agents import AgentRepository
 from app.schemas.feedback import FeedbackAnalysisResponse, FeedbackAnalystResult
 from app.services.activity_log_service import ActivityLogService
-from app.services.analysis_freshness import CONTEXT_VERSION, compare_inputs, freeze_context, sha256
+from app.services.analysis_claims import freeze_claim_input, verify_claims
+from app.services.analysis_freshness import CONTEXT_VERSION, compare_inputs, sha256
 from app.services.campaign_performance_service import RAW_FIELDS
 from app.services.optimization_proposal_service import (
     EVIDENCE_SNAPSHOT_FIELDS,
@@ -233,7 +234,18 @@ class FeedbackService:
         if start is not None and start == end:
             end = start + timedelta(microseconds=1)
         count = len(publications)
-        return freeze_context(
+        claim_sources = list(
+            await self.session.scalars(
+                select(PublicationMetricsSnapshot)
+                .join(Publication, Publication.id == PublicationMetricsSnapshot.publication_id)
+                .where(
+                    Publication.campaign_id == campaign_id,
+                    PublicationMetricsSnapshot.id.in_(evidence_snapshot_ids),
+                )
+                .order_by(PublicationMetricsSnapshot.id)
+            )
+        )
+        return freeze_claim_input(
             {
                 "campaign": {
                     "id": str(campaign.id),
@@ -244,6 +256,16 @@ class FeedbackService:
                 "publication_metrics_snapshot_ids": evidence_snapshot_ids,
                 "marketing_feedback_ids": sorted(str(row.id) for row in feedback),
                 "campaign_kpi_ids": [str(row.id) for row in kpis],
+                "claim_metric_sources": [
+                    {
+                        "id": str(row.id),
+                        "publication_id": str(row.publication_id),
+                        "channel": row.channel.value,
+                        "observed_at": row.observed_at.isoformat(),
+                        **{field: getattr(row, field) for field in RAW_FIELDS},
+                    }
+                    for row in claim_sources
+                ],
                 "campaign_kpis": [
                     {
                         "id": str(row.id),
@@ -802,7 +824,12 @@ class FeedbackService:
                     )
 
     async def complete_with_result(
-        self, analysis_id: UUID, run_id: UUID, result: FeedbackAnalystResult
+        self,
+        analysis_id: UUID,
+        run_id: UUID,
+        result: FeedbackAnalystResult,
+        *,
+        raw_response_id: str | None = None,
     ) -> MarketingFeedbackAnalysis:
         row = await self.session.get(MarketingFeedbackAnalysis, analysis_id, with_for_update=True)
         if row is None or row.agent_run_id != run_id:
@@ -815,6 +842,12 @@ class FeedbackService:
         row.recommendations = [item.model_dump(mode="json") for item in result.recommendations]
         row.experiment_ideas = [item.model_dump(mode="json") for item in result.experiment_ideas]
         row.limitations = result.limitations
+        row.claim_verification = {
+            **verify_claims(row.input_snapshot, result.numeric_claims),
+            "analysis_id": str(row.id),
+            "agent_run_id": str(run_id),
+            "model_response_id": raw_response_id,
+        }
         row.generated_at = datetime.now(UTC)
         row.status = FeedbackAnalysisStatus.DRAFT
         await self.analysis_event(row, "FEEDBACK_ANALYSIS_COMPLETED")
@@ -841,6 +874,7 @@ class FeedbackService:
             "data_quality": analysis.input_snapshot.get("data_quality", {}),
             "strategy_version": analysis.strategy_version,
             "input_snapshot": analysis.input_snapshot,
+            "claim_verification": analysis.claim_verification,
             "findings": analysis.findings,
             "recommendations": analysis.recommendations,
             "experiment_ideas": analysis.experiment_ideas,

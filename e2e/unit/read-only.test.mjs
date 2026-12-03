@@ -30,6 +30,19 @@ test('read endpoints permit HEAD and required CORS OPTIONS', () => {
   assert.equal(p.classify(endpoint(`/publications/${ID}/metrics/sync`), 'OPTIONS'), false);
 });
 
+test('task knowledge reads require exactly one valid task scope and never permit writes', () => {
+  const p = policy();
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+    assert.equal(p.classify(endpoint(`/knowledge-packs?task_id=${ID}`), method), true);
+  }
+  for (const path of ['/knowledge-packs', '/knowledge-packs?task_id=', '/knowledge-packs?task_id=invalid', `/knowledge-packs?task_id=${ID}&task_id=${ID}`, `/knowledge-packs?task_id=${ID}&campaign_id=${ID}`, `/knowledge-packs?task_id=${ID}#fragment`]) {
+    assert.equal(p.classify(endpoint(path), 'GET'), false, path);
+  }
+  for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+    assert.equal(p.classify(endpoint(`/knowledge-packs?task_id=${ID}`), method), false);
+  }
+});
+
 test('blocks every business write including accidental UI actions', () => {
   const p = policy({ allowLogin: true });
   for (const method of ['POST', 'PATCH', 'PUT', 'DELETE', 'CONNECT', 'TRACE']) {

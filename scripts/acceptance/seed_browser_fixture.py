@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,7 +19,19 @@ from urllib.parse import urlsplit
 from sqlalchemy.engine import make_url
 
 
+def require_plain_database_urls() -> None:
+    # Driver/client URL query options can override the host or logical database
+    # after its parsed path has passed the scope checks below.
+    if any(
+        marker in os.environ.get(key, "")
+        for key in ("DATABASE_URL", "REDIS_URL")
+        for marker in ("?", "#")
+    ):
+        raise RuntimeError("BROWSER_FIXTURE_URL_OPTIONS_FORBIDDEN")
+
+
 def guard() -> None:
+    require_plain_database_urls()
     database = make_url(os.environ.get("DATABASE_URL", ""))
     redis = urlsplit(os.environ.get("REDIS_URL", ""))
     if not (
@@ -35,6 +48,8 @@ def guard() -> None:
         and redis.port == 16384
         and redis.path == "/1"
         and os.environ.get("AI_AUTOMATION_ENABLED", "false") == "false"
+        and not os.environ.get("WORKER_ROLE")
+        and not os.environ.get("SCHEDULER_ROLE")
     ):
         raise RuntimeError("BROWSER_CI_DISPOSABLE_SCOPE_REQUIRED")
     forbidden = (
@@ -61,6 +76,324 @@ def guard() -> None:
         os.environ.get(key, "false") != "false" for key in enabled
     ):
         raise RuntimeError("BROWSER_CI_EXTERNAL_CAPABILITIES_FORBIDDEN")
+
+
+def claims_fixture_guard() -> None:
+    """Allow the strict CI target or a separately verified owned #113 browser DB."""
+    require_plain_database_urls()
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        guard()
+        return
+    token = os.environ.get("ITEAM_E2E_OWNED_LAB_TOKEN", "")
+    database = make_url(os.environ.get("DATABASE_URL", ""))
+    redis = urlsplit(os.environ.get("REDIS_URL", ""))
+    if not (
+        re.fullmatch(r"analysis_113_[0-9a-f]{12}", token)
+        and os.environ.get("ITEAM_E2E_OWNED_LAB_DISPOSABLE") == "1"
+        and os.environ.get("APP_ENV") == "test"
+        and database.drivername == "postgresql+asyncpg"
+        and database.host == f"iteam_{token}_postgres"
+        and database.port == 5432
+        and database.database == f"iteam_{token}_browser_test"
+        and database.username == "analysis_test"
+        and redis.scheme == "redis"
+        and redis.hostname == f"iteam_{token}_redis"
+        and redis.port == 6379
+        and redis.path == "/1"
+        and os.environ.get("AI_AUTOMATION_ENABLED", "false") == "false"
+        and not os.environ.get("WORKER_ROLE")
+        and not os.environ.get("SCHEDULER_ROLE")
+    ):
+        raise RuntimeError("EXACT_OWNED_CLAIMS_BROWSER_DATABASE_REQUIRED")
+    forbidden = (
+        "OPENAI_API_KEY",
+        "OPENAI_VECTOR_STORE_ID",
+        "VK_ACCESS_TOKEN",
+        "VK_CREDENTIALS_FILE",
+        "TELEGRAM_BOT_TOKEN",
+        "VK_METRICS_ACCESS_TOKEN",
+        "TELEGRAM_METRICS_SESSION",
+        "STUDIO_WORDPRESS_URL",
+        "STUDIO_WORDPRESS_PRODUCTION_CREDENTIALS_FILE",
+    )
+    enabled = (
+        "TELEGRAM_PUBLISHING_ENABLED",
+        "VK_PUBLISHING_ENABLED",
+        "TELEGRAM_METRICS_ENABLED",
+        "VK_METRICS_ENABLED",
+        "METRICS_SYNC_ENABLED",
+        "STUDIO_WORDPRESS_PRODUCTION_ENABLED",
+        "STUDIO_WEBSITE_SANDBOX_ENABLED",
+    )
+    if any(os.environ.get(key) for key in forbidden) or any(
+        os.environ.get(key, "false") != "false" for key in enabled
+    ):
+        raise RuntimeError("CLAIMS_FIXTURE_EXTERNAL_CAPABILITIES_FORBIDDEN")
+
+
+async def seed_claims_fixture(session, owner, analyst, now: datetime) -> dict:
+    """Reusable deterministic server-verification fixture; never a provider response."""
+    from sqlalchemy import select
+
+    from app.models.agent_run import AgentRun
+    from app.models.campaign import Campaign
+    from app.models.campaign_kpi import CampaignKPI
+    from app.models.content import ContentItem, ContentVersion
+    from app.models.publication import Publication
+    from app.models.publication_metrics import PublicationMetricsSnapshot
+    from app.models.task import Task
+    from app.schemas.feedback import FeedbackAnalystResult
+    from app.services.analysis_response_evidence import (
+        parse_model_response,
+        record_raw_response,
+        record_response_validation,
+    )
+    from app.services.feedback_service import FeedbackService
+
+    claims_fixture_guard()
+    name = "CI isolated structured claims fixture — no model execution"
+    if await session.scalar(select(Campaign.id).where(Campaign.name == name)):
+        raise RuntimeError("CLAIMS_FIXTURE_ALREADY_EXISTS_PRESERVE_ITS_HISTORY")
+    campaign = Campaign(
+        name=name,
+        goal="Проверить структуру доказательств, без обещания маркетингового эффекта.",
+        description="Deterministic fixture; no model, external publication or review command.",
+        status="ACTIVE",
+        strategy_version=1,
+        strategy={"fixture": "analysis-claims-113"},
+        created_by=owner.id,
+    )
+    session.add(campaign)
+    await session.flush()
+    source_task = Task(
+        campaign_id=campaign.id,
+        task_type="MANUAL",
+        status="COMPLETED",
+        priority="NORMAL",
+        title="Synthetic claims evidence source; never execute",
+        assigned_agent_id=analyst.id,
+        input_data={"fixture": True},
+        output_data={"fixture": True},
+    )
+    session.add(source_task)
+    await session.flush()
+    snapshots = []
+    for index, (days, views, clicks) in enumerate(
+        ((7, 120, 0), (6, 80, None), (3, 180, 1), (2, 120, 1))
+    ):
+        item = ContentItem(
+            campaign_id=campaign.id,
+            source_task_id=source_task.id,
+            content_type="SOCIAL_POST",
+            title=f"Synthetic claims source {index + 1}",
+            status="APPROVED",
+            author_agent_id=analyst.id,
+            channel="VK",
+            metadata_={"deterministic_ci_fixture": True},
+        )
+        session.add(item)
+        await session.flush()
+        version = ContentVersion(
+            content_item_id=item.id,
+            version_number=1,
+            content="Синтетический источник проверки; внешняя публикация не выполнялась.",
+            structured_content={"fixture": True},
+            created_by_user_id=owner.id,
+        )
+        session.add(version)
+        await session.flush()
+        item.current_version_id = version.id
+        published = now - timedelta(days=days)
+        publication = Publication(
+            campaign_id=campaign.id,
+            content_item_id=item.id,
+            content_version_id=version.id,
+            channel="VK",
+            status="PUBLISHED",
+            published_at=published,
+            external_id=f"offline-claims-fixture-only-{index}",
+        )
+        session.add(publication)
+        await session.flush()
+        snapshot = PublicationMetricsSnapshot(
+            publication_id=publication.id,
+            channel="VK",
+            observed_at=published + timedelta(hours=1),
+            source="MANUAL",
+            provider=None,
+            views=views,
+            impressions=None,
+            reactions=0,
+            likes=0,
+            comments=0,
+            shares=0,
+            clicks=clicks,
+            subscribers=None,
+            metadata_={"deterministic_ci_fixture": True},
+        )
+        session.add(snapshot)
+        await session.flush()
+        snapshots.append(snapshot)
+    kpis = []
+    for start_days, end_days in ((8, 5), (4, 1)):
+        kpi = CampaignKPI(
+            campaign_id=campaign.id,
+            metric="VIEWS",
+            channel="VK",
+            target_value=600,
+            comparison="GTE",
+            period_start=now - timedelta(days=start_days),
+            period_end=now - timedelta(days=end_days),
+            is_active=True,
+            description="Comparable synthetic observation windows; no causal claim.",
+        )
+        session.add(kpi)
+        await session.flush()
+        kpis.append(kpi)
+    await session.commit()
+    # Reload ORM enums and raw source rows as the actual API would; none of the
+    # fixture's construction-time string values may stand in for persisted data.
+    session.expunge_all()
+    service = FeedbackService(session)
+    analysis = await service.prepare_analysis(campaign.id, requested_by_user_id=owner.id)
+    assert analysis is not None
+    frozen_bytes = json.dumps(analysis.input_snapshot, sort_keys=True, ensure_ascii=False)
+    catalog = {row["id"]: row for row in analysis.input_snapshot["claim_catalog"]["calculations"]}
+    views_id = f"observation:{snapshots[0].id}:views"
+    zero_id = f"observation:{snapshots[0].id}:clicks"
+    null_id = f"observation:{snapshots[1].id}:clicks"
+    percentage_id = f"kpi-comparison:{kpis[0].id}:{kpis[1].id}:percent_change"
+    assert catalog[percentage_id]["computed_value"] == "50"
+    assert catalog[percentage_id]["status"] == "READY"
+
+    def claim(claim_id, label, calculation_id, value, kind="DESCRIPTIVE"):
+        calculation = catalog.get(calculation_id, catalog[views_id])
+        return {
+            "claim_id": claim_id,
+            "label": label,
+            "calculation_id": calculation_id,
+            "asserted_value": value,
+            "source_ids": calculation["source_ids"],
+            "assertion_type": kind,
+        }
+
+    result = FeedbackAnalystResult.model_validate(
+        {
+            "summary": (
+                "Детерминированная CI-фикстура проверки утверждений; не ответ реальной модели."
+            ),
+            "findings": [],
+            "interpretations": [],
+            "recommendations": [],
+            "experiment_ideas": [],
+            "limitations": ["Фикстура без provider call; свободный текст требует человека."],
+            "numeric_claims": [
+                claim("verified_views", "Синтетическая подпись о просмотрах", views_id, "120"),
+                claim("zero_clicks", "Измеренный ноль кликов", zero_id, "0"),
+                claim("null_clicks", "Неизмеренные клики нельзя заменить нулём", null_id, "0"),
+                claim("pct_correct", "Описательное изменение 200→300", percentage_id, "50"),
+                claim("pct_wrong", "Неверно заявленные 75 процентов", percentage_id, "75"),
+                claim(
+                    "false_causality",
+                    "Изменение доказало причинный эффект",
+                    percentage_id,
+                    "50",
+                    "CAUSAL",
+                ),
+                claim(
+                    "invented_metric",
+                    "Вымышленная метрика клиентов",
+                    f"campaign:{campaign.id}:invented_clients",
+                    "999",
+                ),
+                claim(
+                    "correlation_claim",
+                    "Заявлена неподтверждённая корреляция",
+                    percentage_id,
+                    "50",
+                    "CORRELATION",
+                ),
+            ],
+        }
+    )
+    raw = " \n" + json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n "
+    run = AgentRun(
+        agent_id=analyst.id,
+        task_id=analysis.task_id,
+        campaign_id=campaign.id,
+        status="COMPLETED",
+        input_data={"fixture": True, "input_snapshot": analysis.input_snapshot},
+        output_data={"deterministic_ci_fixture": True, "provider_called": False},
+        model="deterministic-browser-ci-no-model",
+        prompt_snapshot="Synthetic fixture only.",
+        prompt_hash=hashlib.sha256(b"Synthetic fixture only.").hexdigest(),
+        request_count=0,
+        completed_at=now,
+    )
+    session.add(run)
+    await session.flush()
+    analysis.agent_run_id = run.id
+    await session.commit()
+    receipt_id = await record_raw_response(
+        session,
+        run.id,
+        analysis.id,
+        0,
+        raw,
+        provider_responses=[
+            {
+                "output": {"fixture_type": "DETERMINISTIC_SERVER_VERIFICATION_NOT_REAL_MODEL"},
+                "response_id": None,
+                "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+            }
+        ],
+    )
+    parsed = FeedbackAnalystResult.model_validate(parse_model_response(raw))
+    analysis = await service.complete_with_result(
+        analysis.id, run.id, parsed, raw_response_id=receipt_id
+    )
+    verification = analysis.claim_verification
+    assert verification is not None
+    assert (
+        verification["verified_count"],
+        verification["rejected_count"],
+        verification["insufficient_data_count"],
+    ) == (3, 4, 1)
+    task = await session.get(Task, analysis.task_id)
+    assert task is not None
+    task.status = "COMPLETED"
+    task.completed_at = now
+    task.output_data = {"deterministic_ci_fixture": True, "provider_calls": 0}
+    await session.commit()
+    reasons = {
+        reason["code"]: reason for row in verification["claims"] for reason in row["reasons"]
+    }
+    await record_response_validation(
+        session,
+        run.id,
+        receipt_id,
+        stage="STRUCTURED_CLAIMS",
+        status="REJECTED",
+        reasons=list(reasons.values()),
+        verification=verification,
+    )
+    await session.refresh(run)
+    await session.refresh(analysis)
+    assert run.output_data["model_response_attempts"][0]["raw_response"] == raw
+    assert json.dumps(analysis.input_snapshot, sort_keys=True, ensure_ascii=False) == frozen_bytes
+    assert analysis.status.value == "DRAFT" and analysis.reviewed_at is None
+    return {
+        "claims_campaign_id": str(campaign.id),
+        "claims_analysis_id": str(analysis.id),
+        "claims_task_id": str(task.id),
+        "claims_agent_run_id": str(run.id),
+        "claims_raw_receipt_id": receipt_id,
+        "claims_raw_response_sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        "claims_input_snapshot_digest": analysis.input_snapshot_digest,
+        "claims_fixture_type": "DETERMINISTIC_SERVER_VERIFICATION_NOT_REAL_MODEL",
+        "claims_expected_counts": {"verified": 3, "rejected": 4, "insufficient_data": 1},
+        "claims_model_requests": 0,
+    }
 
 
 async def seed(manifest: Path) -> None:
@@ -473,6 +806,7 @@ async def seed(manifest: Path) -> None:
         freshness_source.created_at = now - timedelta(hours=25)
         freshness_campaign.goal = "CI revised business goal awaiting a new interpretation"
         await session.commit()
+        claims_values = await seed_claims_fixture(session, owner, analyst, now)
         values = {
             "fixture_type": "DETERMINISTIC_CI_NOT_REAL_MODEL",
             "campaign_id": str(campaign.id),
@@ -487,6 +821,7 @@ async def seed(manifest: Path) -> None:
             "freshness_source_analysis_id": str(freshness_source.id),
             "freshness_source_status": freshness_source.status.value,
             "freshness_source_input_digest": freshness_source.input_snapshot_digest,
+            **claims_values,
         }
     await engine.dispose()
     manifest.parent.mkdir(parents=True, exist_ok=True)

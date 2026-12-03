@@ -267,7 +267,21 @@ async def test_category_repair_or_exhaustion(db_session, monkeypatch, case, code
     for model in [CampaignOptimizationProposal, CampaignOptimizationAction]:
         assert await db_session.scalar(select(func.count()).select_from(model)) == 0
     metadata = list(await db_session.scalars(select(ActivityLog.metadata_)))
-    assert PRIVATE not in canonical_json([run.output_data, metadata])
+    diagnostics = {
+        key: value for key, value in run.output_data.items() if key != "model_response_attempts"
+    }
+    assert PRIVATE not in canonical_json([diagnostics, metadata])
+    receipts = [
+        event
+        for event in run.output_data["model_response_attempts"]
+        if event["event_type"] == "MODEL_RESPONSE"
+    ]
+    assert len(receipts) == len(prompts)
+    if case != "model":
+        assert PRIVATE in canonical_json(receipts)
+    else:
+        assert receipts[0]["response_available"] is False
+        assert receipts[1]["response_available"] is (not exhausted)
     assert PRIVATE not in (run.error_message or "") + (task.error_message or "")
     if exhausted:
         identity = row.id

@@ -171,9 +171,11 @@ def main() -> int:
         fixture = json.loads(manifest.read_text(encoding="utf-8"))
         environment["ITEAM_E2E_CAMPAIGN_ID"] = fixture["campaign_id"]
         environment["ITEAM_E2E_FRESHNESS_CAMPAIGN_ID"] = fixture["freshness_campaign_id"]
-        environment["ITEAM_E2E_FRESHNESS_ANALYSIS_ID"] = fixture[
-            "freshness_source_analysis_id"
-        ]
+        environment["ITEAM_E2E_FRESHNESS_ANALYSIS_ID"] = fixture["freshness_source_analysis_id"]
+        for key in ("CAMPAIGN_ID", "ANALYSIS_ID", "TASK_ID", "AGENT_RUN_ID"):
+            environment[f"ITEAM_E2E_CLAIMS_{key}"] = fixture[f"claims_{key.lower()}"]
+        environment["ITEAM_E2E_CLAIMS_RAW_SHA256"] = fixture["claims_raw_response_sha256"]
+        environment["ITEAM_E2E_CLAIMS_RECEIPT_ID"] = fixture["claims_raw_receipt_id"]
         run(["npm", "run", "build"], ROOT / "frontend", "frontend-build")
         start(
             [
@@ -214,6 +216,18 @@ def main() -> int:
             or not freshness["old_snapshot_unchanged"]
         ):
             raise RuntimeError("BROWSER_CI_FRESHNESS_ACCEPTANCE_NOT_PASS")
+        claims = json.loads((OUTPUT / "results/analysis-claims.json").read_text(encoding="utf-8"))
+        if (
+            claims["status"] != "PASS"
+            or claims["forbidden_requests"]
+            or claims["model_requests"] != 0
+            or claims["external_publications"] != 0
+            or claims["allowed_mutations"] != 0
+            or not claims["original_raw_receipts_unchanged"]
+            or not claims["old_report_status_and_provenance_unchanged"]
+            or not claims["free_prose_unverified"]
+        ):
+            raise RuntimeError("BROWSER_CI_CLAIMS_ACCEPTANCE_NOT_PASS")
         summary.update(
             status="PASS",
             browser_acceptance=rendered["status"],
@@ -222,6 +236,7 @@ def main() -> int:
             # ci-summary.json is already a safe uploaded artifact. Embed this
             # regression's bounded JSON so no workflow upload guard is widened.
             analysis_freshness=freshness,
+            analysis_claims=claims,
         )
         return 0
     except Exception as error:
