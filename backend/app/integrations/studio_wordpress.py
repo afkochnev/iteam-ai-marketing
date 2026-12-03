@@ -17,7 +17,9 @@ IMAGE_FIELDS = "id,type,slug,mime_type,author,post,alt_text,source_url"
 PREPARED_POST_FIELDS = (
     POST_FIELDS + ",excerpt.raw,categories,tags,meta._yoast_wpseo_title,meta._yoast_wpseo_metadesc"
 )
-PREPARED_IMAGE_FIELDS = IMAGE_FIELDS + ",caption.raw"
+# WordPress 6.9 media controllers omit caption for the dotted-only selector.
+# Read the bounded caption object; still compare its exact edit-context raw value.
+PREPARED_IMAGE_FIELDS = IMAGE_FIELDS + ",caption"
 WEBSITE_META_FIELDS = ("_yoast_wpseo_title", "_yoast_wpseo_metadesc")
 WEBSITE_WORKER_FIELDS = (
     "title",
