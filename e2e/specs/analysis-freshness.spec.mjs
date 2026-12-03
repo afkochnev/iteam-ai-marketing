@@ -114,7 +114,7 @@ test('isolated freshness: stale source -> separate blocked interpretation withou
     const url = new URL(`${prefix}${relative}`, api.origin);
     if (!readAllowed(url)) throw new Error('FRESHNESS_API_READ_OUTSIDE_ALLOWLIST');
     // Browser fetch uses the normal login cookie and the same routing fence;
-    // no APIRequestContext can bypass the mutation/origin restrictions.
+    // No separate HTTP client can bypass the mutation/origin restrictions.
     const response = await page.evaluate(async url => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 20000);
