@@ -23,7 +23,7 @@ export interface CampaignChangeState { has_pending_strategic_changes: boolean; c
 export interface WorkspaceContentReference { id: string; title: string; status: ContentStatus; content_type: ContentType; current_version_id: string | null; current_version_number: number | null; approved_version_id: string | null; approved_version_number: number | null; source_task_id: string; source_task_title: string | null; source_task_status: TaskStatus | null; parent_content_item_id: string | null; publication_plan_item_id: string | null; channel: "TELEGRAM" | "VK" | null; }
 export type TaskStatus = "NEW" | "BLOCKED" | "READY" | "IN_PROGRESS" | "WAITING_REVIEW" | "WAITING_APPROVAL" | "APPROVED" | "COMPLETED" | "FAILED" | "CANCELLED";
 export type TaskPriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
-export type TaskType = "CAMPAIGN_PLANNING" | "KNOWLEDGE_RESEARCH" | "WRITE_ARTICLE" | "CREATE_SOCIAL_POSTS" | "CONTENT_REVISION" | "ANALYZE_PERFORMANCE" | "MANUAL";
+export type TaskType = "CAMPAIGN_PLANNING" | "KNOWLEDGE_RESEARCH" | "WRITE_ARTICLE" | "CREATE_SOCIAL_POSTS" | "CONTENT_REVISION" | "ANALYZE_PERFORMANCE" | "PREPARE_WEBSITE_CONTENT" | "MANUAL";
 export interface TaskReference { id: string; title: string; status: TaskStatus; }
 export type TaskClassification = "actionable" | "superseded" | "historical" | "obsolete";
 export interface TaskListItem { id: string; campaign_id: string; campaign: { id: string; name: string }; task_type: TaskType; title: string; assigned_agent: { id: string; name: string; slug: string } | null; priority: TaskPriority; status: TaskStatus; deadline: string | null; created_at: string; updated_at: string; classification: TaskClassification; classification_label: string | null; }

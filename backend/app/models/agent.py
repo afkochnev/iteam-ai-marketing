@@ -27,6 +27,7 @@ class AgentStatus(StrEnum):
 
 
 class AgentSlug(StrEnum):
+    WEBSITE_CONTENT_MANAGER = "website_content_manager"
     MARKETING_ANALYST = "marketing_analyst"
     MARKETING_DIRECTOR = "marketing_director"
     KNOWLEDGE_KEEPER = "knowledge_keeper"
@@ -35,6 +36,7 @@ class AgentSlug(StrEnum):
 
 
 class AgentRole(StrEnum):
+    WEBSITE_CONTENT_MANAGER = "website_content_manager"
     MARKETING_ANALYST = "marketing_analyst"
     MARKETING_DIRECTOR = "marketing_director"
     KNOWLEDGE_KEEPER = "knowledge_keeper"

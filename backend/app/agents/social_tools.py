@@ -23,6 +23,15 @@ async def read_content_version(
     ctx: RunContextWrapper[AgentRuntimeContext], content_version_id: UUID
 ) -> str:
     runtime = ctx.context
+    if runtime.agent_slug == "website_content_manager" or runtime.wcm_root_budget_id is not None:
+        from app.agents.website_tools import read_frozen_website
+
+        return json.dumps(
+            await read_frozen_website(
+                runtime, "read_content_version", {"content_version_id": str(content_version_id)}
+            ),
+            ensure_ascii=False,
+        )
     if content_version_id not in runtime.allowed_content_version_ids:
         raise AppError(
             "CONTENT_VERSION_ACCESS_DENIED", "Версия контента недоступна этому запуску.", 403

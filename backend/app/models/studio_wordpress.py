@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -14,6 +15,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -117,6 +119,7 @@ class StudioWordPressOperation(Base):
     failure_code: Mapped[str | None] = mapped_column(String(64))
     remote_id: Mapped[int | None] = mapped_column(BigInteger)
     remote_url: Mapped[str | None] = mapped_column(String(2048))
+    remote_media: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     reconcile_requested_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     reconcile_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reconcile_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -33,6 +33,19 @@ class AgentSeed:
 
 AGENT_SEEDS = (
     AgentSeed(
+        "Website Content Manager",
+        AgentSlug.WEBSITE_CONTENT_MANAGER,
+        AgentRole.WEBSITE_CONTENT_MANAGER,
+        "Готовит утверждённые статьи для сайта; не получает полномочий CMS или согласования.",
+        2,
+        (
+            "read_content_version",
+            "read_website_site_catalog",
+            "search_website_pages",
+            "read_website_placements",
+        ),
+    ),
+    AgentSeed(
         "Marketing Analyst",
         AgentSlug.MARKETING_ANALYST,
         AgentRole.MARKETING_ANALYST,

@@ -4,9 +4,16 @@ import { describe, expect, it } from "vitest";
 
 import { FriendlyError } from "@/components/friendly-error";
 import { ApiError } from "@/lib/api";
-import { presentError, safeAnalysisValidationCategory } from "@/lib/user-errors";
+import { presentError, safeAnalysisValidationCategory, wordpressResultFailure } from "@/lib/user-errors";
 
 describe("user-facing error presentation", () => {
+  it.each(["WORDPRESS_METADATA_UNSUPPORTED", "WORDPRESS_METADATA_MISMATCH", "WORDPRESS_PUBLIC_PAGE_MISMATCH"])("explains %s without claiming successful placement", (code) => {
+    const view = presentError(new ApiError("Provider verification rejected", 409, code));
+    expect(view.reason).toBe(wordpressResultFailure(code));
+    expect(view.retryable).toBe(false);
+    expect(view.nextStep.length).toBeGreaterThan(15);
+    expect(wordpressResultFailure("FUTURE_UNKNOWN_CODE")).toBeNull();
+  });
   it("explains a missing approved article without exposing only a code", () => {
     const view = presentError(new ApiError("No approved articles", 409, "APPROVED_ARTICLES_NOT_FOUND"));
     expect(view.title).toBe("Не удалось создать медиаплан");

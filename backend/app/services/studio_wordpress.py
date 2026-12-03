@@ -101,6 +101,7 @@ class StudioWordPressService:
     ) -> WordPressDeliveryView:
         target = self._target(confirmation)
         await self.studio.require_campaign_access(user_id, campaign_id, write=True)
+        await self._validate_preparation(version_id, target)
         article, _ = await read_approved_website_article(
             self.studio, user_id, campaign_id, version_id
         )
@@ -132,6 +133,7 @@ class StudioWordPressService:
     ) -> WordPressDeliveryView:
         target = self._target(confirmation)
         await self.studio.require_campaign_access(user_id, campaign_id, write=True)
+        await self._validate_preparation(version_id, target)
         delivery = await self._require_delivery(campaign_id, version_id, target)
         draft = await self._operation(delivery.id, WordPressAction.DRAFT)
         if draft is None or draft.status != WordPressState.SUCCEEDED:
@@ -171,6 +173,7 @@ class StudioWordPressService:
     ) -> WordPressDeliveryView:
         target = self._target(confirmation)
         await self.studio.require_campaign_access(user_id, campaign_id, write=True)
+        await self._validate_preparation(version_id, target)
         delivery = await self._require_delivery(campaign_id, version_id, target)
         operation = await self._operation(delivery.id, action, lock=True)
         if operation is None:
@@ -185,6 +188,13 @@ class StudioWordPressService:
             operation.reconciliation_failure_code = None
             await self.session.flush()
         return await self._view(target, delivery)
+
+    async def _validate_preparation(self, version_id: UUID, target: WordPressTarget) -> None:
+        from app.services.website_preparation_service import WebsitePreparationService
+
+        await WebsitePreparationService(self.session).validate_studio_version(
+            version_id, target_url=target.url, require_approval=True
+        )
 
     @staticmethod
     def _target(confirmation: WordPressConfirmation) -> WordPressTarget:

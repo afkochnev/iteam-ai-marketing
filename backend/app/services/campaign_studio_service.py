@@ -275,6 +275,10 @@ class CampaignStudioService:
         await self.require_campaign_access(user_id, campaign_id, write=True)
         version = await self._get_version(campaign_id, version_id, lock=True)
         approval = await self.session.get(ContentAssetApproval, version.id)
+        if version.kind == ContentAssetKind.ARTICLE and version.payload.get("website") is not None:
+            from app.services.website_preparation_service import WebsitePreparationService
+
+            await WebsitePreparationService(self.session).validate_studio_version(version.id)
         if approval is None:
             if (
                 version.illustration_version_id is not None

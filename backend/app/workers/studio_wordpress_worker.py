@@ -5,7 +5,8 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
+from typing import Any
+from uuid import UUID, uuid4
 
 from app.core.runtime_admission import require_active_runtime
 
@@ -34,7 +35,7 @@ from app.models.studio_wordpress import (  # noqa: E402
     WordPressAction,
     WordPressState,
 )
-from app.schemas.content_asset import CreativeMediaObject  # noqa: E402
+from app.schemas.content_asset import ArticleVersionData, CreativeMediaObject  # noqa: E402
 from app.services.campaign_studio_service import CampaignStudioService  # noqa: E402
 from app.services.studio_website_package import (  # noqa: E402
     read_approved_website_article,
@@ -61,6 +62,18 @@ class Work:
     local_media: CreativeMediaObject | None
     post_id: int | None
     media_id: int
+    prepared_media: tuple["PreparedMedia", ...] = ()
+    prepared_article: ArticleVersionData | None = None
+    media_receipts: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
+class PreparedMedia:
+    version_id: str
+    snapshot_hash: str
+    image: WordPressImage
+    local_media: CreativeMediaObject
+    featured: bool
 
 
 async def _claim(session: AsyncSession, target: WordPressTarget) -> Claim | None:
@@ -154,6 +167,11 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
         raise WordPressError("WORDPRESS_APPROVAL_NOT_FOUND")
     studio = CampaignStudioService(session)
     await studio.require_campaign_access(user, delivery.campaign_id, write=True)
+    from app.services.website_preparation_service import WebsitePreparationService
+
+    await WebsitePreparationService(session).validate_studio_version(
+        delivery.article_version_id, target_url=target.url, require_approval=True
+    )
     version, article = await read_approved_website_article(
         studio, user, delivery.campaign_id, delivery.article_version_id
     )
@@ -162,6 +180,8 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
     slug = f"iteam-{delivery.id.hex}"
     payload = render_article(slug, article)
     action = WordPressAction(operation.action)
+    if article.website is not None:
+        return await _load_prepared_work(session, studio, user, delivery, action, article, payload)
     if action == WordPressAction.DRAFT:
         return Work(action, payload, None, None, None, 0)
 
@@ -190,10 +210,67 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
     return Work(action, payload, image, media, post_id, media_id)
 
 
+async def _load_prepared_work(
+    session: AsyncSession,
+    studio: CampaignStudioService,
+    user: UUID,
+    delivery: StudioWordPressDelivery,
+    action: WordPressAction,
+    article: ArticleVersionData,
+    payload: WordPressArticle,
+) -> Work:
+    assert article.website is not None
+    media_jobs = []
+    for spec in article.website.illustrations:
+        visual = await read_website_illustration(
+            studio, user, delivery.campaign_id, spec.asset_version_id
+        )
+        if visual is None or visual.version.snapshot_hash != spec.snapshot_hash:
+            raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
+        image = WordPressImage(
+            f"iteam-{delivery.id.hex}-{spec.asset_version_id.hex}",
+            visual.media.sha256,
+            visual.media.size_bytes,
+            spec.alt,
+            spec.caption,
+        )
+        media_jobs.append(
+            PreparedMedia(
+                str(spec.asset_version_id),
+                spec.snapshot_hash,
+                image,
+                visual.media,
+                spec.placement == "featured",
+            )
+        )
+    if action == WordPressAction.DRAFT:
+        return Work(action, payload, None, None, None, 0, tuple(media_jobs), article)
+    previous = list(
+        await session.scalars(
+            select(StudioWordPressOperation).where(
+                StudioWordPressOperation.delivery_id == delivery.id,
+                StudioWordPressOperation.status == WordPressState.SUCCEEDED,
+            )
+        )
+    )
+    draft = next((item for item in previous if item.action == WordPressAction.DRAFT), None)
+    if draft is None or draft.remote_id is None:
+        raise WordPressError("WORDPRESS_DRAFT_REQUIRED")
+    upload = next((item for item in previous if item.action == WordPressAction.IMAGE), None)
+    receipts = tuple(upload.remote_media or []) if upload else ()
+    if action == WordPressAction.PUBLISH and media_jobs and not receipts:
+        raise WordPressError("WORDPRESS_MEDIA_REQUIRED")
+    return Work(
+        action, payload, None, None, draft.remote_id, 0, tuple(media_jobs), article, receipts
+    )
+
+
 async def _execute(
     adapter: WordPressStudioClient, work: Work, *, reconciliation: bool
 ) -> WordPressPost | None:
     await adapter.verify_actor()
+    if work.prepared_article is not None:
+        return await _execute_prepared(adapter, work, reconciliation=reconciliation)
     if work.action == WordPressAction.DRAFT:
         if reconciliation:
             return await adapter.find_draft(work.article)
@@ -217,6 +294,76 @@ async def _execute(
     return await adapter.publish(work.article, work.post_id, work.media_id)
 
 
+async def _execute_prepared(
+    adapter: WordPressStudioClient, work: Work, *, reconciliation: bool
+) -> WordPressPost | None:
+    assert work.prepared_article is not None
+    if work.action == WordPressAction.DRAFT:
+        return (
+            await adapter.find_draft(work.article)
+            if reconciliation
+            else await adapter.create_draft(work.article)
+        )
+    if work.post_id is None:
+        raise WordPressError("WORDPRESS_DRAFT_REQUIRED")
+    if work.action == WordPressAction.IMAGE:
+        await adapter.read_draft(work.article, work.post_id)
+        receipts: list[dict[str, Any]] = []
+        for job in work.prepared_media:
+            remote_id = await adapter.find_image(job.image, work.post_id)
+            if remote_id is None:
+                if reconciliation:
+                    # Preserve UNKNOWN; reconciliation never repeats a write.
+                    return None
+                remote_id = await adapter.upload_image(
+                    job.image, work.post_id, await website_image_bytes(job.local_media)
+                )
+            url = await adapter.verified_image_url(job.image, work.post_id, remote_id)
+            receipts.append(
+                {
+                    "asset_version_id": job.version_id,
+                    "snapshot_hash": job.snapshot_hash,
+                    "media_id": remote_id,
+                    "source_url": url,
+                }
+            )
+        if not receipts:
+            raise WordPressError("WORDPRESS_MEDIA_REQUIRED")
+        return WordPressPost(receipts[0]["media_id"], media_receipts=receipts)
+    expected = {job.version_id for job in work.prepared_media}
+    if (
+        len(work.media_receipts) != len(expected)
+        or {row.get("asset_version_id") for row in work.media_receipts} != expected
+    ):
+        raise WordPressError("WORDPRESS_MEDIA_REQUIRED")
+    urls = {}
+    featured_id = 0
+    for job in work.prepared_media:
+        receipt = next(
+            row for row in work.media_receipts if row.get("asset_version_id") == job.version_id
+        )
+        remote_id = receipt.get("media_id")
+        if (
+            receipt.get("snapshot_hash") != job.snapshot_hash
+            or type(remote_id) is not int
+            or remote_id <= 0
+        ):
+            raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
+        url = await adapter.verified_image_url(job.image, work.post_id, remote_id)
+        if url != receipt.get("source_url"):
+            raise WordPressError("WORDPRESS_REMOTE_MEDIA_MISMATCH")
+        urls[job.version_id] = url
+        if job.featured:
+            featured_id = remote_id
+    final = render_article(work.article.slug, work.prepared_article, media_urls=urls)
+    if reconciliation:
+        return await adapter.find_publication(
+            final, work.post_id, featured_id, draft_article=work.article
+        )
+    await adapter.read_draft(work.article, work.post_id)
+    return await adapter.publish(final, work.post_id, featured_id)
+
+
 async def run_next_wordpress_operation(
     sessions: async_sessionmaker[AsyncSession], adapter: WordPressStudioClient
 ) -> bool:
@@ -232,6 +379,15 @@ async def run_next_wordpress_operation(
         async with asyncio.timeout(OPERATION_TIMEOUT):
             async with sessions() as session:
                 work = await _load_work(session, claim, adapter.target)
+            if work.prepared_article is not None:
+
+                async def revalidate_before_write() -> None:
+                    # Check again after any WordPress read/schema/media I/O,
+                    # immediately before each external write in this operation.
+                    async with sessions() as session:
+                        await _load_work(session, claim, adapter.target)
+
+                adapter.before_write = revalidate_before_write
             receipt = await _execute(adapter, work, reconciliation=claim.reconciliation)
     except (WordPressError, AppError) as error:
         failure = error.code
@@ -240,6 +396,8 @@ async def run_next_wordpress_operation(
     except Exception:
         failure = "WORDPRESS_OPERATION_ERROR"
         logger.error("Unexpected WordPress operation failure for %s", claim.operation_id)
+    finally:
+        adapter.before_write = None
 
     async with sessions.begin() as session:
         operation = await session.get(
@@ -258,6 +416,7 @@ async def run_next_wordpress_operation(
                 operation.status = WordPressState.SUCCEEDED
                 operation.remote_id = receipt.id
                 operation.remote_url = receipt.url
+                operation.remote_media = receipt.media_receipts
             elif not claim.reconciliation:
                 operation.status = (
                     WordPressState.UNKNOWN if adapter.write_attempted else WordPressState.FAILED

@@ -28,7 +28,7 @@ from app.tests.test_smm_integration import smm_fixture
 from app.workers import feedback_worker
 
 
-async def test_all_five_api_contracts_distinguish_tools_and_workflows(
+async def test_all_six_api_contracts_distinguish_tools_and_workflows(
     client: AsyncClient,
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
@@ -40,6 +40,14 @@ async def test_all_five_api_contracts_distinguish_tools_and_workflows(
     await create_user_and_login(client, db_session, UserRole.MANAGER)
     listed = (await client.get("/api/v1/agents")).json()
     expected = {
+        "website_content_manager": {
+            "website_preparation": [
+                "read_content_version",
+                "read_website_site_catalog",
+                "search_website_pages",
+                "read_website_placements",
+            ]
+        },
         "marketing_analyst": {"performance_analysis": []},
         "marketing_director": {
             "director_chat": [],
@@ -67,15 +75,32 @@ async def test_all_five_api_contracts_distinguish_tools_and_workflows(
                 "search_knowledge",
                 "read_knowledge_pack",
                 "read_content_version",
+                "read_website_site_catalog",
+                "search_website_pages",
+                "read_website_placements",
             }
             assert tool["capability"]["implemented"] == implemented
             if not implemented:
                 assert tool["capability"]["availability"] == "NOT_IMPLEMENTED"
         assert "not-a-real-key-never-exposed" not in json.dumps(detail)
+        if row["slug"] == "website_content_manager":
+            assert contract["legacy_manual_sdk_tools"] == []
+            assert "bounded_root_cost_consent" in contract["workflows"][0]["requirements"]
         # Existing read access did not become permission to edit or execute.
         assert (
             await client.patch(f"/api/v1/agents/{row['id']}", json={"status": "INACTIVE"})
         ).status_code == 403
+
+
+@pytest.mark.parametrize("slug", ["website_content_manager", "legacy_custom_wcm"])
+def test_wcm_slug_or_role_never_promises_a_legacy_manual_execution_path(slug):
+    agent = Agent(
+        slug=slug,
+        role="website_content_manager",
+        status=AgentStatus.ACTIVE,
+        tools=[AgentTool(tool_name="read_content_version", is_enabled=True)],
+    )
+    assert capability_contract(agent).legacy_manual_sdk_tools == []
 
 
 @pytest.mark.parametrize(

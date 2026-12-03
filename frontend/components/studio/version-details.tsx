@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { StudioPagination, useStudioPage } from "@/components/studio/pages";
 import { StudioWebsiteSandbox } from "@/components/studio/website-sandbox";
 import { StudioWordPress } from "@/components/studio/wordpress";
+import { WebsiteMetadataView } from "@/components/studio/website-metadata";
 import { formatDateTime } from "@/lib/campaigns";
 import { studioApi, type StudioAsset, type StudioMedia, type StudioVersion } from "@/lib/studio";
 
@@ -89,6 +90,9 @@ export function StudioVersionDetails({
         <article className="card studio-article-text">{version.payload.body}</article>
       ) : (
         <IllustrationDetails key={version.id} campaignId={campaignId} version={version} />
+      )}
+      {version.kind === "ARTICLE" && version.payload.website && (
+        <WebsiteMetadataView campaignId={campaignId} metadata={version.payload.website} title={version.payload.title} body={version.payload.body} />
       )}
       {version.approval && <p>Согласовано <time dateTime={version.approval.approved_at}>{formatDateTime(version.approval.approved_at)}</time></p>}
       <details>

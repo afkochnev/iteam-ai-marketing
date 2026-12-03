@@ -195,6 +195,8 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
     replacement, replacement_article = await read_approved_website_article(
         studio, user, delivery.campaign_id, revision.article_version_id
     )
+    if previous_article.website is not None or replacement_article.website is not None:
+        raise WordPressError("WEBSITE_CONTENT_REVISION_PHASE_B")
     if previous_version.id == replacement.id:
         raise WordPressError("WORDPRESS_REVISION_STALE")
     if previous_version.asset_id != original.asset_id or replacement.asset_id != original.asset_id:

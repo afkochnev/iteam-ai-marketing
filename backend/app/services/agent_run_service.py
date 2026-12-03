@@ -13,6 +13,7 @@ from app.agents import (
     content_tools,  # noqa: F401
     knowledge_tools,  # noqa: F401
     social_tools,  # noqa: F401
+    website_tools,  # noqa: F401
 )
 from app.agents.factory import AgentRuntimeContext, AgentSnapshot
 from app.agents.output_registry import output_type_registry
@@ -91,6 +92,9 @@ class AgentRunService:
         task = (await self.session.execute(query)).scalar_one_or_none()
         if task is None:
             raise AppError("TASK_NOT_FOUND", "Задача не найдена.", 404)
+        from app.services.website_budget_service import WebsiteBudgetService
+
+        await WebsiteBudgetService(self.session).reject_unfunded_writer_revision(task)
         if task.campaign.status is CampaignStatus.ARCHIVED:
             raise AppError(
                 "CAMPAIGN_ARCHIVED",
@@ -105,6 +109,7 @@ class AgentRunService:
             TaskType.CREATE_SOCIAL_POSTS,
             TaskType.CONTENT_REVISION,
             TaskType.ANALYZE_PERFORMANCE,
+            TaskType.PREPARE_WEBSITE_CONTENT,
         }:
             raise AppError(
                 "TASK_TYPE_NOT_EXECUTABLE",
@@ -192,6 +197,34 @@ class AgentRunService:
             raise AppError("TASK_AGENT_NOT_ASSIGNED", "Задаче не назначен агент.", 409)
         if agent.status is not AgentStatus.ACTIVE:
             raise AppError("AGENT_INACTIVE", "Назначенный агент неактивен.", 409)
+        wcm_budget = None
+        wcm_preparation = None
+        if (
+            agent.slug == "website_content_manager"
+            or agent.role == "website_content_manager"
+            or await WebsiteBudgetService(self.session).owns_task(task)
+        ):
+            try:
+                wcm_budget, wcm_preparation = await WebsiteBudgetService(
+                    self.session
+                ).validate_task(task)
+                if wcm_budget.model_requests_used >= wcm_budget.model_request_limit:
+                    raise AppError(
+                        "WCM_MODEL_BUDGET_EXHAUSTED",
+                        "The shared root request quota is exhausted.",
+                        409,
+                    )
+            except AppError as error:
+                task.status = TaskStatus.BLOCKED
+                task.error_message = error.code
+                await self.session.commit()
+                raise
+        elif task.task_type is TaskType.PREPARE_WEBSITE_CONTENT:
+            raise AppError(
+                "INVALID_AGENT_FOR_TASK_TYPE",
+                "Website preparation requires its exact WCM agent.",
+                409,
+            )
         analysis = None
         if task.task_type is TaskType.ANALYZE_PERFORMANCE:
             from app.models.marketing_feedback import (
@@ -336,6 +369,8 @@ class AgentRunService:
                 )
             allowed_pack_ids = [by_task[item_id].id for item_id in research_ids]
         allowed_content_version_ids: list[UUID] = []
+        if wcm_preparation is not None:
+            allowed_content_version_ids = [wcm_preparation.source_content_version_id]
         if task.task_type is TaskType.CREATE_SOCIAL_POSTS:
             if agent.slug != "smm_manager":
                 raise AppError(
@@ -520,6 +555,10 @@ class AgentRunService:
             from app.services.performance_evidence import canonical_json
 
             runtime_input = canonical_json(analysis.input_snapshot)
+        elif wcm_preparation is not None:
+            from app.services.performance_evidence import canonical_json
+
+            runtime_input = canonical_json(wcm_preparation.input_snapshot)
         else:
             runtime_input = build_task_input(task, allowed_pack_ids, allowed_content_version_ids)
         try:
@@ -532,6 +571,14 @@ class AgentRunService:
                     **({"request_count": 0} if analysis is not None else {}),
                     "input_data": {
                         "executable_tools": executable,
+                        **(
+                            {
+                                "wcm_root_budget_id": str(wcm_budget.id),
+                                "website_preparation_id": str(wcm_preparation.id),
+                            }
+                            if wcm_budget is not None and wcm_preparation is not None
+                            else {}
+                        ),
                         "task_execution_snapshot": {
                             "task_type": task.task_type.value,
                             "title": task.title,
@@ -875,6 +922,13 @@ class AgentRunService:
         run = await self.repository.get_by_id(run_id, lock=True)
         if run is None or run.status is not AgentRunStatus.QUEUED or run.task_id != task.id:
             return None
+        from app.services.website_budget_service import WebsiteBudgetService
+
+        try:
+            await WebsiteBudgetService(self.session).reject_unfunded_writer_revision(task)
+        except AppError:
+            await self._reject_claim(run, task)
+            return None
         if "publication_plan_snapshot" in run.input_data:
             # The planner also owns a specialized claim and has no generic text.
             await self.session.rollback()
@@ -911,6 +965,16 @@ class AgentRunService:
             await self._reject_claim(run, task)
             return None
         frozen_tools = run.input_data.get("executable_tools")
+        if (
+            agent.slug == "website_content_manager"
+            or agent.role == "website_content_manager"
+            or await WebsiteBudgetService(self.session).owns_task(task)
+        ):
+            try:
+                await WebsiteBudgetService(self.session).validate_task(task, run=run)
+            except AppError:
+                await self._reject_claim(run, task)
+                return None
         if "executable_tools" in run.input_data and (
             not isinstance(frozen_tools, list)
             or any(not isinstance(name, str) for name in frozen_tools)
@@ -974,6 +1038,12 @@ class AgentRunService:
                 tuple(UUID(item) for item in run.input_data.get("allowed_content_version_ids", [])),
                 output_task_type if task.task_type is TaskType.CONTENT_REVISION else None,
                 self.session_factory,
+                agent_slug=agent.slug,
+                wcm_root_budget_id=(
+                    UUID(run.input_data["wcm_root_budget_id"])
+                    if run.input_data.get("wcm_root_budget_id")
+                    else None
+                ),
             ),
             trace_id,
         )
@@ -1011,7 +1081,14 @@ class AgentRunService:
         if task is None:
             return
         values = {
-            "output_data": result.output_data,
+            "output_data": {
+                **result.output_data,
+                **(
+                    {"model_response_attempts": run.output_data["model_response_attempts"]}
+                    if run.output_data and "model_response_attempts" in run.output_data
+                    else {}
+                ),
+            },
             "request_count": result.request_count,
             "input_tokens": result.input_tokens,
             "output_tokens": result.output_tokens,
@@ -1058,6 +1135,20 @@ class AgentRunService:
             return
         task = await self.session.get(Task, run.task_id, with_for_update=True)
         now = datetime.now(UTC)
+        if run.input_data.get("wcm_root_budget_id"):
+            previous = run.output_data or {}
+            run.output_data = {
+                **previous,
+                "model_response_attempts": [
+                    *previous.get("model_response_attempts", []),
+                    {
+                        "event_type": "WCM_RUN_REJECTED",
+                        "error_code": error.code,
+                        "root_budget_id": run.input_data["wcm_root_budget_id"],
+                        "recorded_at": now.isoformat(),
+                    },
+                ],
+            }
         accounting = dict((run.input_data or {}).get("model_request_accounting") or {})
         accounting["final_validation_state"] = error.code
         run.input_data = {**run.input_data, "model_request_accounting": accounting}
