@@ -183,7 +183,10 @@ describe("Website Content Manager Stage A", () => {
     const value = prepared({ status: "SUBSTANTIVE_PROPOSED", writer_revision_task_id: "writer-task" });
     (value.result!.content_change as Record<string, unknown>).classification = "SUBSTANTIVE_PROPOSED";
     (value.result!.content_change as Record<string, unknown>).requires_writer_revision = true;
-    api.rebind.mockResolvedValue(preparation({ id: "prep-2", source_ref: { ...source, content_version_id: "writer-v2" } }));
+    const rebound = prepared({ id: "prep-2", parent_preparation_id: "prep-1",
+      source_ref: { ...source, content_version_id: "writer-v2", version_number: 2 } });
+    rebound.result!.source_ref = { ...rebound.source_ref };
+    api.rebind.mockResolvedValue(rebound);
     await mounted([value]);
     expect(screen.getByRole("link", { name: "Открыть задачу доработки Writer" })).toHaveAttribute("href", "/tasks/writer-task");
     expect(screen.queryByRole("button", { name: "Согласовать точную подготовку" })).not.toBeInTheDocument();
@@ -193,7 +196,8 @@ describe("Website Content Manager Stage A", () => {
       new_source_content_version_id: "writer-v2", expected_preparation_hash: "c".repeat(64),
     })));
     expect(api.authorize).not.toHaveBeenCalled(); expect(api.approve).not.toHaveBeenCalled(); expect(run).not.toHaveBeenCalled();
-    expect(paidCheckbox()).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Разрешаю возможные платные запросы в показанных пределах" })).not.toBeInTheDocument();
+    expect(reviewCheckbox()).not.toBeChecked();
   });
 
   it("does not offer paid authority when the inherited project model is absent", async () => {
