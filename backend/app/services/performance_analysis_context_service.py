@@ -1,5 +1,6 @@
 """Bounded, campaign-scoped context copied before an analyst can execute."""
 
+import hashlib
 import json
 from typing import Any
 from uuid import UUID
@@ -9,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.campaign_kpi import CampaignKPI
 from app.models.content import ContentDerivation, ContentItem, ContentVersion, ContentVersionSource
-from app.models.knowledge import KnowledgeItem, KnowledgeItemStatus
+from app.models.knowledge import (
+    KnowledgeItem,
+    KnowledgeItemStatus,
+    KnowledgeSource,
+    KnowledgeSourceStatus,
+)
 from app.models.knowledge_pack import KnowledgePack, KnowledgePackItem, KnowledgePackStatus
 from app.models.marketing_experiment import (
     ExperimentStatus,
@@ -84,6 +90,7 @@ class PerformanceAnalysisContextService:
                 "version_number": version.version_number,
                 "content": version.content[:12000],
                 "content_truncated": len(version.content) > 12000,
+                "content_sha256": hashlib.sha256(version.content.encode("utf-8")).hexdigest(),
             }
             for version in versions
         ]
@@ -113,27 +120,62 @@ class PerformanceAnalysisContextService:
             published_by_source.setdefault(source, set()).add(derived)
         records = list(
             await self.session.execute(
-                select(KnowledgePackItem, ContentVersionSource.content_version_id)
+                select(
+                    KnowledgePackItem,
+                    ContentVersionSource.content_version_id,
+                    KnowledgeItem,
+                    KnowledgeSource,
+                    KnowledgePack.status,
+                )
                 .join(
                     ContentVersionSource,
                     ContentVersionSource.knowledge_pack_item_id == KnowledgePackItem.id,
                 )
                 .join(KnowledgePack, KnowledgePack.id == KnowledgePackItem.knowledge_pack_id)
                 .join(KnowledgeItem, KnowledgeItem.id == KnowledgePackItem.knowledge_item_id)
+                .join(KnowledgeSource, KnowledgeSource.id == KnowledgeItem.source_id)
                 .where(
                     KnowledgePack.campaign_id == campaign_id,
-                    KnowledgePack.status == KnowledgePackStatus.READY,
-                    KnowledgeItem.status == KnowledgeItemStatus.READY,
                     ContentVersionSource.content_version_id.in_(published_by_source),
                 )
+                .execution_options(populate_existing=True)
                 .order_by(
                     ContentVersionSource.content_version_id,
                     KnowledgePackItem.position,
                     KnowledgePackItem.id,
                 )
-                .limit(41)
             )
         )
+        # Record every linked source revision, including unavailable/revoked
+        # inputs. New unrelated library documents are outside this report's scope.
+        input_versions = [
+            {
+                "knowledge_pack_id": str(item.knowledge_pack_id),
+                "knowledge_pack_item_id": str(item.id),
+                "knowledge_item_id": str(knowledge.id),
+                "source_id": str(source.id),
+                "source_content_version_id": str(version_id),
+                "pack_status": pack_status.value,
+                "item_status": knowledge.status.value,
+                "source_status": source.status.value,
+                "file_id": item.file_id,
+                "current_file_id": knowledge.openai_file_id,
+                "source_content_sha256": (
+                    hashlib.sha256(knowledge.source_content).hexdigest()
+                    if knowledge.source_content is not None
+                    else None
+                ),
+                "excerpt_sha256": hashlib.sha256(item.excerpt.encode("utf-8")).hexdigest(),
+            }
+            for item, version_id, knowledge, source, pack_status in records
+        ]
+        available = [
+            (item, version_id)
+            for item, version_id, knowledge, source, pack_status in records
+            if pack_status == KnowledgePackStatus.READY
+            and knowledge.status == KnowledgeItemStatus.READY
+            and source.status == KnowledgeSourceStatus.ACTIVE
+        ]
         items = [
             {
                 "knowledge_pack_id": str(item.knowledge_pack_id),
@@ -145,7 +187,7 @@ class PerformanceAnalysisContextService:
                 "excerpt": item.excerpt[:4000],
                 "excerpt_truncated": len(item.excerpt) > 4000,
             }
-            for item, version_id in records[:40]
+            for item, version_id in available[:40]
             for published_version_id in sorted(published_by_source[version_id])
         ]
         return {
@@ -153,8 +195,9 @@ class PerformanceAnalysisContextService:
                 "READY campaign knowledge linked directly or via an exact source article version"
             ),
             "available": bool(items),
-            "truncated": len(records) > 40 or len(items) > 40,
+            "truncated": len(available) > 40 or len(items) > 40,
             "items": items[:40],
+            "input_versions": input_versions,
         }
 
     async def completed_experiments(self, campaign_id: UUID) -> list[dict[str, Any]]:
@@ -166,6 +209,7 @@ class PerformanceAnalysisContextService:
                     MarketingExperiment.status == ExperimentStatus.COMPLETED,
                 )
                 .order_by(MarketingExperiment.experiment_end, MarketingExperiment.id)
+                .execution_options(populate_existing=True)
             )
         )
         result = []

@@ -584,6 +584,9 @@ async def test_database_unique_fingerprint_and_restrict_task(db_session):
         campaign_id=campaign.id,
         task_id=row.task_id,
         evidence_fingerprint=row.evidence_fingerprint,
+        analysis_context_digest=row.analysis_context_digest,
+        analysis_context_version=row.analysis_context_version,
+        input_snapshot_digest=row.input_snapshot_digest,
         trigger_source=AnalysisTriggerSource.MANUAL,
         status=FeedbackAnalysisStatus.DRAFT,
         strategy_version=row.strategy_version,
@@ -644,9 +647,11 @@ async def test_http_aliases_same_durable_artifact_and_status(db_session, client)
     assert first.status_code == second.status_code == 202
     assert first.json()["id"] == second.json()["id"]
     assert first.json()["task_id"] and first.json()["agent_run_id"] is None
-    assert (await client.get(base + "/feedback-analysis")).json() == (
-        await client.get(base + "/performance-analysis")
-    ).json()
+    legacy_alias = (await client.get(base + "/feedback-analysis")).json()
+    current_alias = (await client.get(base + "/performance-analysis")).json()
+    for payload in [legacy_alias, current_alias]:
+        assert payload[0]["freshness"].pop("checked_at")
+    assert legacy_alias == current_alias
 
 
 async def test_activity_identifier_only_and_operational_status(db_session):

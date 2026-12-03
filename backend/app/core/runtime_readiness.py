@@ -8,7 +8,7 @@ Redis is contacted only for PING. Neither successful probe admits business work.
 from app.core.config import settings
 from app.core.runtime_admission import admission_status
 
-EXPECTED_MIGRATION_HEAD = "20261202_0042"
+EXPECTED_MIGRATION_HEAD = "20261203_0043"
 
 
 async def _check_readonly_database() -> tuple[bool, bool]:

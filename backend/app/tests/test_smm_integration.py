@@ -1662,7 +1662,9 @@ async def test_feedback_recommendations_cannot_bypass_smm_quality_validation(
     task, campaign, article_version = await smm_fixture(db_session)
     user = await db_session.scalar(select(User))
     assert user is not None
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     analysis.recommendations = [
         {
             "category": "FORMAT",

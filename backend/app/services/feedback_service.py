@@ -24,10 +24,11 @@ from app.models.publication import Publication, PublicationStatus
 from app.models.publication_metrics import PublicationMetricsSnapshot
 from app.models.publication_plan import PublicationPlan, PublicationPlanItem
 from app.models.task import Task, TaskStatus, TaskType
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.agents import AgentRepository
-from app.schemas.feedback import FeedbackAnalystResult
+from app.schemas.feedback import FeedbackAnalysisResponse, FeedbackAnalystResult
 from app.services.activity_log_service import ActivityLogService
+from app.services.analysis_freshness import CONTEXT_VERSION, compare_inputs, freeze_context, sha256
 from app.services.campaign_performance_service import RAW_FIELDS
 from app.services.optimization_proposal_service import (
     EVIDENCE_SNAPSHOT_FIELDS,
@@ -148,7 +149,7 @@ class FeedbackService:
             )
             if latest:
                 snapshots.append(latest)
-        campaign = await self.session.get(Campaign, campaign_id)
+        campaign = await self.session.get(Campaign, campaign_id, populate_existing=True)
         if campaign is None:
             raise AppError("CAMPAIGN_NOT_FOUND", "Кампания не найдена.", 404)
         versions = list(
@@ -204,6 +205,7 @@ class FeedbackService:
                 select(CampaignKPI)
                 .where(CampaignKPI.campaign_id == campaign_id)
                 .order_by(CampaignKPI.id)
+                .execution_options(populate_existing=True)
             )
         )
         context = PerformanceAnalysisContextService(self.session)
@@ -231,112 +233,123 @@ class FeedbackService:
         if start is not None and start == end:
             end = start + timedelta(microseconds=1)
         count = len(publications)
-        return {
-            "campaign": {
-                "id": str(campaign.id),
-                "name": campaign.name,
-                "goal": campaign.goal,
-                "strategy": campaign.strategy,
-            },
-            "publication_metrics_snapshot_ids": evidence_snapshot_ids,
-            "marketing_feedback_ids": sorted(str(row.id) for row in feedback),
-            "campaign_kpi_ids": [str(row.id) for row in kpis],
-            "campaign_kpis": [
-                {
-                    "id": str(row.id),
-                    "metric": row.metric.value,
-                    "channel": row.channel.value if row.channel else None,
-                    "target_value": str(row.target_value),
-                    "comparison": row.comparison.value,
-                    "period_start": row.period_start.isoformat(),
-                    "period_end": row.period_end.isoformat(),
-                    "is_active": row.is_active,
-                }
-                for row in kpis
-            ],
-            "kpi_evaluations": kpi_evaluations,
-            "completed_experiments": completed_experiments,
-            "completed_experiment_ids": [row["experiment_id"] for row in completed_experiments],
-            "published_content": await context.content(versions),
-            "knowledge_context": await context.knowledge(
-                campaign_id, [version.id for version in versions]
-            ),
-            "analysis_period_start": start.isoformat() if start else None,
-            "analysis_period_end": end.isoformat() if end else None,
-            "publication_plan_context": plan_context,
-            "data_quality": {
-                "published_publication_count": count,
-                "publications_with_metrics": len(snapshots),
-                "publications_without_metrics": count - len(snapshots),
-                "raw_metric_coverage": {
-                    field: sum(getattr(row, field) is not None for row in snapshots) / count
-                    if count
-                    else 0
-                    for field in RAW_FIELDS
+        return freeze_context(
+            {
+                "campaign": {
+                    "id": str(campaign.id),
+                    "name": campaign.name,
+                    "goal": campaign.goal,
+                    "strategy": campaign.strategy,
                 },
-                "human_feedback_count": len(feedback),
-                "newest_snapshot_observed_at": max(row.observed_at for row in snapshots).isoformat()
-                if snapshots
-                else None,
-            },
-            "publications": [
-                {
-                    "publication_id": str(row.id),
-                    "content_version_id": str(row.content_version_id),
-                    "channel": row.channel.value,
-                    "published_at": row.published_at.isoformat() if row.published_at else None,
-                }
-                for row in publications
-            ],
-            "metrics": [
-                {
-                    "id": str(row.id),
-                    "publication_id": str(row.publication_id),
-                    "observed_at": row.observed_at.isoformat(),
-                    "source": row.source.value,
-                    "provider": row.provider,
-                    **{field: getattr(row, field) for field in RAW_FIELDS},
-                }
-                for row in snapshots
-            ],
-            "feedback": [
-                {
-                    "id": str(row.id),
-                    "publication_id": str(row.publication_id) if row.publication_id else None,
-                    "category": row.category.value,
-                    "rating": row.rating,
-                    "comment": row.comment,
-                    "observed_at": row.observed_at.isoformat() if row.observed_at else None,
-                }
-                for row in feedback
-            ],
-            "optimization_target_allowlist": {
-                "campaign": {"id": str(campaign_id), "strategy_version": campaign.strategy_version},
-                "content": [
+                "publication_metrics_snapshot_ids": evidence_snapshot_ids,
+                "marketing_feedback_ids": sorted(str(row.id) for row in feedback),
+                "campaign_kpi_ids": [str(row.id) for row in kpis],
+                "campaign_kpis": [
                     {
-                        "campaign_id": str(campaign_id),
-                        "content_item_id": str(version.content_item_id),
-                        "content_version_id": str(version.id),
+                        "id": str(row.id),
+                        "metric": row.metric.value,
+                        "channel": row.channel.value if row.channel else None,
+                        "target_value": str(row.target_value),
+                        "comparison": row.comparison.value,
+                        "period_start": row.period_start.isoformat(),
+                        "period_end": row.period_end.isoformat(),
+                        "is_active": row.is_active,
                     }
-                    for version in versions
+                    for row in kpis
                 ],
-                "publication_plans": plan_context,
-            },
-            "campaign_id": str(campaign_id),
-            "strategy_version": campaign.strategy_version,
-            "strategy_reference": {
+                "kpi_evaluations": kpi_evaluations,
+                "completed_experiments": completed_experiments,
+                "completed_experiment_ids": [row["experiment_id"] for row in completed_experiments],
+                "published_content": await context.content(versions),
+                "knowledge_context": await context.knowledge(
+                    campaign_id, [version.id for version in versions]
+                ),
+                "analysis_period_start": start.isoformat() if start else None,
+                "analysis_period_end": end.isoformat() if end else None,
+                "publication_plan_context": plan_context,
+                "data_quality": {
+                    "published_publication_count": count,
+                    "publications_with_metrics": len(snapshots),
+                    "publications_without_metrics": count - len(snapshots),
+                    "raw_metric_coverage": {
+                        field: sum(getattr(row, field) is not None for row in snapshots) / count
+                        if count
+                        else 0
+                        for field in RAW_FIELDS
+                    },
+                    "human_feedback_count": len(feedback),
+                    "newest_snapshot_observed_at": max(
+                        row.observed_at for row in snapshots
+                    ).isoformat()
+                    if snapshots
+                    else None,
+                },
+                "publications": [
+                    {
+                        "publication_id": str(row.id),
+                        "content_version_id": str(row.content_version_id),
+                        "channel": row.channel.value,
+                        "published_at": row.published_at.isoformat() if row.published_at else None,
+                    }
+                    for row in publications
+                ],
+                "metrics": [
+                    {
+                        "id": str(row.id),
+                        "publication_id": str(row.publication_id),
+                        "observed_at": row.observed_at.isoformat(),
+                        "source": row.source.value,
+                        "provider": row.provider,
+                        **{field: getattr(row, field) for field in RAW_FIELDS},
+                    }
+                    for row in snapshots
+                ],
+                "feedback": [
+                    {
+                        "id": str(row.id),
+                        "publication_id": str(row.publication_id) if row.publication_id else None,
+                        "category": row.category.value,
+                        "rating": row.rating,
+                        "comment": row.comment,
+                        "observed_at": row.observed_at.isoformat() if row.observed_at else None,
+                    }
+                    for row in feedback
+                ],
+                "optimization_target_allowlist": {
+                    "campaign": {
+                        "id": str(campaign_id),
+                        "strategy_version": campaign.strategy_version,
+                    },
+                    "content": [
+                        {
+                            "campaign_id": str(campaign_id),
+                            "content_item_id": str(version.content_item_id),
+                            "content_version_id": str(version.id),
+                        }
+                        for version in versions
+                    ],
+                    "publication_plans": plan_context,
+                },
                 "campaign_id": str(campaign_id),
                 "strategy_version": campaign.strategy_version,
-            },
-            "publication_ids": [str(row.id) for row in publications],
-            "content_version_ids": sorted({str(row.content_version_id) for row in publications}),
-            "metrics_snapshot_ids": evidence_snapshot_ids,
-            "metric_sources": sorted({str(row.source) for row in snapshots}),
-            "feedback_ids": [str(row.id) for row in feedback],
-            "publications_analyzed": len(publications),
-            "feedback_count": len(feedback),
-            "metric_coverage_ratio": (len(snapshots) / len(publications) if publications else 0.0),
-        }
+                "strategy_reference": {
+                    "campaign_id": str(campaign_id),
+                    "strategy_version": campaign.strategy_version,
+                },
+                "publication_ids": [str(row.id) for row in publications],
+                "content_version_ids": sorted(
+                    {str(row.content_version_id) for row in publications}
+                ),
+                "metrics_snapshot_ids": evidence_snapshot_ids,
+                "metric_sources": sorted({str(row.source) for row in snapshots}),
+                "feedback_ids": [str(row.id) for row in feedback],
+                "publications_analyzed": len(publications),
+                "feedback_count": len(feedback),
+                "metric_coverage_ratio": (
+                    len(snapshots) / len(publications) if publications else 0.0
+                ),
+            }
+        )
 
     async def prepare_analysis(
         self,
@@ -345,6 +358,11 @@ class FeedbackService:
         requested_by_user_id: UUID | None = None,
         *,
         automatic: bool = False,
+        parent_analysis_id: UUID | None = None,
+        expected_context_digest: str | None = None,
+        expected_evidence_fingerprint: str | None = None,
+        authorize_model_requests: bool = False,
+        max_model_requests: int | None = None,
     ) -> MarketingFeedbackAnalysis | None:
         self.prepared_new = False
         # Serialize discovery without blocking audit FK KEY SHARE checks. A
@@ -363,16 +381,50 @@ class FeedbackService:
             )
         snapshot = await self._input_snapshot(campaign_id)
         fingerprint = evidence_fingerprint(snapshot)
+        context_digest = snapshot["analysis_context"]["digest"]
+        if parent_analysis_id is not None:
+            parent = await self.session.get(MarketingFeedbackAnalysis, parent_analysis_id)
+            if parent is None or parent.campaign_id != campaign_id:
+                raise AppError("FEEDBACK_ANALYSIS_NOT_FOUND", "Исходный анализ не найден.", 404)
+            if (
+                expected_context_digest != context_digest
+                or expected_evidence_fingerprint != fingerprint
+            ):
+                raise AppError(
+                    "ANALYSIS_CONTEXT_CHANGED", "Входные данные изменились. Обновите отчёт.", 409
+                )
         existing = await self.session.scalar(
             select(MarketingFeedbackAnalysis).where(
                 MarketingFeedbackAnalysis.campaign_id == campaign_id,
                 MarketingFeedbackAnalysis.evidence_fingerprint == fingerprint,
+                MarketingFeedbackAnalysis.analysis_context_digest == context_digest,
             )
         )
         if existing is not None:
+            if parent_analysis_id is not None and authorize_model_requests:
+                await self._authorize_reanalysis_cost(
+                    existing, requested_by_user_id, max_model_requests=max_model_requests
+                )
             await self.session.commit()
             return existing
-        if automatic:
+        # A plain generate request and automatic evidence discovery may not
+        # reinterpret the same facts under new goals without an explicit request.
+        if parent_analysis_id is None:
+            same_evidence = await self.session.scalar(
+                select(MarketingFeedbackAnalysis)
+                .where(
+                    MarketingFeedbackAnalysis.campaign_id == campaign_id,
+                    MarketingFeedbackAnalysis.evidence_fingerprint == fingerprint,
+                )
+                .order_by(
+                    MarketingFeedbackAnalysis.created_at.desc(), MarketingFeedbackAnalysis.id.desc()
+                )
+                .limit(1)
+            )
+            if same_evidence is not None:
+                await self.session.commit()
+                return same_evidence
+        if automatic or parent_analysis_id is not None:
             latest = await self.session.scalar(
                 select(MarketingFeedbackAnalysis)
                 .where(MarketingFeedbackAnalysis.campaign_id == campaign_id)
@@ -383,28 +435,46 @@ class FeedbackService:
             )
             active = await self.session.scalar(
                 select(MarketingFeedbackAnalysis.id)
+                .join(Task, Task.id == MarketingFeedbackAnalysis.task_id)
                 .where(
                     MarketingFeedbackAnalysis.campaign_id == campaign_id,
                     MarketingFeedbackAnalysis.status == FeedbackAnalysisStatus.DRAFT,
+                    MarketingFeedbackAnalysis.generated_at.is_(None),
                     MarketingFeedbackAnalysis.task_id.is_not(None),
                     MarketingFeedbackAnalysis.evidence_fingerprint.is_not(None),
+                    Task.status.not_in(
+                        [TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]
+                    ),
                 )
                 .limit(1)
             )
-            if (
-                not (
-                    snapshot["metrics_snapshot_ids"]
-                    or snapshot["feedback_ids"]
-                    or snapshot.get("completed_experiment_ids")
-                )
-                or active is not None
-                or (
-                    latest is not None
-                    and latest.created_at
-                    > datetime.now(UTC)
-                    - timedelta(hours=settings.optimization_analysis_cooldown_hours)
-                )
-            ):
+            no_evidence = not (
+                snapshot["metrics_snapshot_ids"]
+                or snapshot["feedback_ids"]
+                or snapshot.get("completed_experiment_ids")
+            )
+            cooling_down = latest is not None and latest.created_at > datetime.now(UTC) - timedelta(
+                hours=settings.optimization_analysis_cooldown_hours
+            )
+            if parent_analysis_id is not None:
+                if active is not None:
+                    raise AppError(
+                        "ANALYSIS_IN_PROGRESS", "Предыдущий анализ ещё выполняется.", 409
+                    )
+                if cooling_down:
+                    assert latest is not None
+                    raise AppError(
+                        "ANALYSIS_COOLDOWN",
+                        "Выдержите интервал перед повторным анализом.",
+                        409,
+                        {
+                            "cooldown_until": (
+                                latest.created_at
+                                + timedelta(hours=settings.optimization_analysis_cooldown_hours)
+                            ).isoformat()
+                        },
+                    )
+            if automatic and (no_evidence or active is not None or cooling_down):
                 await self.session.commit()
                 return None
         agent = await AgentRepository(self.session).get_by_slug("marketing_analyst")
@@ -417,8 +487,15 @@ class FeedbackService:
             task_type=TaskType.ANALYZE_PERFORMANCE,
             title="Анализ результатов кампании",
             assigned_agent_id=agent.id,
-            status=TaskStatus.READY,
-            input_data={"evidence_fingerprint": fingerprint},
+            status=TaskStatus.BLOCKED if parent_analysis_id is not None else TaskStatus.READY,
+            error_message="Требуется явное согласие на оплату максимум 2 запросов модели."
+            if parent_analysis_id is not None
+            else None,
+            input_data={
+                "evidence_fingerprint": fingerprint,
+                "analysis_context_digest": context_digest,
+                "input_snapshot_digest": sha256(snapshot),
+            },
         )
         self.session.add(task)
         await self.session.flush()
@@ -426,6 +503,11 @@ class FeedbackService:
             campaign_id=campaign_id,
             task_id=task.id,
             evidence_fingerprint=fingerprint,
+            analysis_context_digest=context_digest,
+            analysis_context_version=CONTEXT_VERSION,
+            input_snapshot_digest=sha256(snapshot),
+            parent_analysis_id=parent_analysis_id,
+            requested_by_user_id=requested_by_user_id,
             trigger_source=trigger_source,
             status=FeedbackAnalysisStatus.DRAFT,
             strategy_version=campaign.strategy_version,
@@ -440,12 +522,63 @@ class FeedbackService:
         self.session.add(row)
         await self.session.flush()
         task.input_data = {**task.input_data, "analysis_id": str(row.id)}
+        if parent_analysis_id is not None and authorize_model_requests:
+            await self._authorize_reanalysis_cost(
+                row, requested_by_user_id, max_model_requests=max_model_requests
+            )
         self.prepared_new = True
         await self.analysis_event(
             row, "PERFORMANCE_ANALYSIS_DISCOVERED", user_id=requested_by_user_id
         )
         await self.session.commit()
         return row
+
+    async def _authorize_reanalysis_cost(
+        self,
+        row: MarketingFeedbackAnalysis,
+        user_id: UUID | None,
+        *,
+        max_model_requests: int | None,
+    ) -> None:
+        user = await self.session.get(User, user_id, populate_existing=True) if user_id else None
+        if (
+            user is None
+            or not user.is_active
+            or user.role not in {UserRole.ADMIN, UserRole.MANAGER}
+        ):
+            raise AppError("FORBIDDEN", "Недостаточно прав для согласования расходов модели.", 403)
+        if max_model_requests != 2:
+            raise AppError("ANALYSIS_MODEL_BUDGET_REQUIRED", "Согласуйте максимум 2 запроса.", 422)
+        if row.parent_analysis_id is None:
+            # Dedup may resolve to an already prepared initial interpretation;
+            # this endpoint never changes its existing authorization contract.
+            return
+        task = await self.session.get(
+            Task, row.task_id, with_for_update=True, populate_existing=True
+        )
+        locked_row = await self.session.get(
+            MarketingFeedbackAnalysis, row.id, with_for_update=True, populate_existing=True
+        )
+        assert locked_row is not None
+        row = locked_row
+        if row.requested_by_user_id != user_id:
+            raise AppError(
+                "ANALYSIS_COST_CONSENT_ACTOR_MISMATCH", "Расходы согласует инициатор анализа.", 409
+            )
+        if row.model_request_limit is not None:
+            return  # A repeated consent cannot replenish its consumed budget.
+        if task is None or task.status is not TaskStatus.BLOCKED or row.generated_at is not None:
+            raise AppError(
+                "ANALYSIS_COST_CONSENT_INVALID", "Задача больше не ожидает согласия.", 409
+            )
+        if row.input_snapshot_digest != sha256(row.input_snapshot):
+            raise AppError("ANALYSIS_COST_CONSENT_INVALID", "Замороженный вход изменён.", 409)
+        row.model_requests_authorized_by_user_id = user.id
+        row.model_requests_authorized_at = datetime.now(UTC)
+        row.model_request_limit = 2
+        task.status = TaskStatus.READY
+        task.error_message = None
+        await self.analysis_event(row, "ANALYSIS_MODEL_COST_AUTHORIZED", user_id=user.id)
 
     async def analysis_event(
         self,
@@ -467,9 +600,113 @@ class FeedbackService:
                 "task_id": str(row.task_id) if row.task_id else None,
                 "agent_run_id": str(row.agent_run_id) if row.agent_run_id else None,
                 "evidence_fingerprint": row.evidence_fingerprint,
+                "analysis_context_digest": row.analysis_context_digest,
+                "input_snapshot_digest": row.input_snapshot_digest,
+                "parent_analysis_id": str(row.parent_analysis_id)
+                if row.parent_analysis_id
+                else None,
+                "model_request_limit": row.model_request_limit,
+                "model_requests_authorized_by_user_id": (
+                    str(row.model_requests_authorized_by_user_id)
+                    if row.model_requests_authorized_by_user_id
+                    else None
+                ),
                 "trigger_source": row.trigger_source.value if row.trigger_source else None,
             },
         )
+
+    async def freshness(
+        self, row: MarketingFeedbackAnalysis, *, current: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        current = current if current is not None else await self._input_snapshot(row.campaign_id)
+        result = compare_inputs(
+            row.input_snapshot,
+            current,
+            digest=row.analysis_context_digest,
+            version=row.analysis_context_version,
+            snapshot_digest=row.input_snapshot_digest,
+        )
+        latest = await self.session.scalar(
+            select(MarketingFeedbackAnalysis.created_at)
+            .where(MarketingFeedbackAnalysis.campaign_id == row.campaign_id)
+            .order_by(
+                MarketingFeedbackAnalysis.created_at.desc(), MarketingFeedbackAnalysis.id.desc()
+            )
+            .limit(1)
+        )
+        cooldown_until = (
+            latest + timedelta(hours=settings.optimization_analysis_cooldown_hours)
+            if latest
+            else None
+        )
+        if cooldown_until and cooldown_until <= datetime.now(UTC):
+            cooldown_until = None
+        active = await self.session.scalar(
+            select(MarketingFeedbackAnalysis.id)
+            .join(Task, Task.id == MarketingFeedbackAnalysis.task_id)
+            .where(
+                MarketingFeedbackAnalysis.campaign_id == row.campaign_id,
+                MarketingFeedbackAnalysis.status == FeedbackAnalysisStatus.DRAFT,
+                MarketingFeedbackAnalysis.generated_at.is_(None),
+                MarketingFeedbackAnalysis.task_id.is_not(None),
+                Task.status.not_in([TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]),
+            )
+            .limit(1)
+        )
+        campaign = await self.session.get(Campaign, row.campaign_id)
+        result["cooldown_until"] = cooldown_until
+        result["reanalysis_allowed"] = (
+            result["status"] != "CURRENT"
+            and cooldown_until is None
+            and active is None
+            and campaign is not None
+            and campaign.status is not CampaignStatus.ARCHIVED
+        )
+        return result
+
+    async def response(
+        self, row: MarketingFeedbackAnalysis, *, current: dict[str, Any] | None = None
+    ) -> FeedbackAnalysisResponse:
+        response = FeedbackAnalysisResponse.model_validate(row)
+        response.freshness = await self.freshness(row, current=current)
+        return response
+
+    async def require_current(self, row: MarketingFeedbackAnalysis) -> None:
+        freshness = await self.freshness(row)
+        if freshness["status"] != "CURRENT":
+            raise AppError(
+                "ANALYSIS_FRESHNESS_UNKNOWN"
+                if freshness["status"] == "UNKNOWN"
+                else "ANALYSIS_STALE",
+                "Для нового действия нужен актуальный анализ с замороженным контекстом.",
+                409,
+                {"status": freshness["status"], "reasons": freshness["reasons"]},
+            )
+
+    async def reanalyze(
+        self,
+        analysis_id: UUID,
+        user_id: UUID,
+        *,
+        expected_context_digest: str,
+        expected_evidence_fingerprint: str,
+        authorize_model_requests: bool = False,
+        max_model_requests: int | None = None,
+    ) -> MarketingFeedbackAnalysis:
+        parent = await self.session.get(MarketingFeedbackAnalysis, analysis_id)
+        if parent is None:
+            raise AppError("FEEDBACK_ANALYSIS_NOT_FOUND", "Исходный анализ не найден.", 404)
+        row = await self.prepare_analysis(
+            parent.campaign_id,
+            requested_by_user_id=user_id,
+            parent_analysis_id=parent.id,
+            expected_context_digest=expected_context_digest,
+            expected_evidence_fingerprint=expected_evidence_fingerprint,
+            authorize_model_requests=authorize_model_requests,
+            max_model_requests=max_model_requests,
+        )
+        assert row is not None
+        return row
 
     async def queue_analysis(self, campaign_id: UUID) -> MarketingFeedbackAnalysis:
         row = await self.prepare_analysis(campaign_id)
@@ -524,6 +761,13 @@ class FeedbackService:
             or task.task_type is not TaskType.ANALYZE_PERFORMANCE
         ):
             raise AppError("ANALYSIS_TASK_NOT_FOUND", "Задача анализа не найдена.", 409)
+        if row.parent_analysis_id is not None:
+            if row.model_request_limit != 2:
+                raise AppError(
+                    "ANALYSIS_COST_CONSENT_REQUIRED", "Расходы модели не согласованы.", 409
+                )
+            if row.model_requests_used >= row.model_request_limit:
+                raise AppError("ANALYSIS_MODEL_BUDGET_EXHAUSTED", "Лимит запросов исчерпан.", 409)
         if row.status is FeedbackAnalysisStatus.DRAFT and (
             task.status is TaskStatus.READY or task.retry_count > 0
         ):
@@ -586,6 +830,7 @@ class FeedbackService:
                 "Можно использовать только принятый анализ обратной связи.",
                 409,
             )
+        await self.require_current(analysis)
         return {
             "analysis_id": str(analysis.id),
             "evidence_fingerprint": analysis.evidence_fingerprint,

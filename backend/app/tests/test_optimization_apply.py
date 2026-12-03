@@ -78,7 +78,14 @@ def offline_queues(monkeypatch):
     monkeypatch.setattr(settings, "openai_default_model", "gpt-5.6")
 
 
-async def setup_action(db_session, kind="CONTENT_REVISION", status=AS.APPROVED):
+async def setup_action(
+    db_session,
+    kind="CONTENT_REVISION",
+    status=AS.APPROVED,
+    *,
+    before_analysis=None,
+    snapshot_transform=None,
+):
     _smm_task, campaign, article_version = await smm_fixture(db_session)
     article = await db_session.scalar(
         select(ContentItem).where(ContentItem.current_version_id == article_version.id)
@@ -209,6 +216,8 @@ async def setup_action(db_session, kind="CONTENT_REVISION", status=AS.APPROVED):
     )
     plan.status = PublicationPlanStatus.APPROVED
     plan.approved_at = datetime.now(UTC)
+    if before_analysis is not None:
+        await before_analysis(user, campaign, article)
     s = snapshot(campaign.id)
     s["optimization_target_allowlist"]["content"] = [
         {
@@ -229,7 +238,18 @@ async def setup_action(db_session, kind="CONTENT_REVISION", status=AS.APPROVED):
         }
     if kind == "PUBLICATION_PLAN_REVISION":
         overrides = {"target_entity_type": "PUBLICATION_PLAN", "target_entity_id": str(plan.id)}
+    from app.services.analysis_freshness import freeze_context, sha256
+    from app.services.performance_evidence import evidence_fingerprint
+
+    s = {**await FeedbackService(db_session)._input_snapshot(campaign.id), **s}
+    if snapshot_transform is not None:
+        s = await snapshot_transform(s)
+    s = freeze_context(s)
     analysis = MarketingFeedbackAnalysis(
+        analysis_context_digest=s["analysis_context"]["digest"],
+        analysis_context_version=1,
+        input_snapshot_digest=sha256(s),
+        evidence_fingerprint=evidence_fingerprint(s),
         campaign_id=campaign.id,
         strategy_version=7,
         status=FeedbackAnalysisStatus.DRAFT,
@@ -461,6 +481,11 @@ async def test_exact_content_target_guard(db_session, change):
                 "content": [],
             },
         }
+    if change == "frozen_version":
+        with pytest.raises(IntegrityError):
+            await db_session.commit()
+        await db_session.rollback()
+        return
     await db_session.commit()
     with pytest.raises(AppError) as error:
         await OptimizationProposalService(db_session).apply_action(

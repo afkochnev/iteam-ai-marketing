@@ -406,12 +406,21 @@ async def test_planner_generation_freezes_accepted_feedback_for_worker(
     assert user is not None
     analysis = None
     if with_feedback:
+        from app.services.analysis_freshness import sha256
+        from app.services.feedback_service import FeedbackService
+        from app.services.performance_evidence import evidence_fingerprint
+
+        frozen_inputs = await FeedbackService(db_session)._input_snapshot(source_run.campaign_id)
         analysis = MarketingFeedbackAnalysis(
+            analysis_context_digest=frozen_inputs["analysis_context"]["digest"],
+            analysis_context_version=1,
+            input_snapshot_digest=sha256(frozen_inputs),
+            evidence_fingerprint=evidence_fingerprint(frozen_inputs),
             campaign_id=source_run.campaign_id,
             status=FeedbackAnalysisStatus.ACCEPTED,
             strategy_version=1,
             summary="Frozen accepted summary",
-            input_snapshot={"campaign_kpis": [], "data_quality": {"publications_with_metrics": 1}},
+            input_snapshot=frozen_inputs,
             findings=[{"observation": "Frozen observed result"}],
             interpretations=[{"interpretation": "Frozen bounded interpretation"}],
             recommendations=[{"recommendation": "Frozen specific recommendation"}],

@@ -19,7 +19,6 @@ from app.services.agent_run_service import AgentRunService
 from app.services.experiment_service import ExperimentService
 from app.services.feedback_service import FeedbackService
 from app.services.performance_analysis_discovery_service import PerformanceAnalysisDiscoveryService
-from app.services.performance_evidence import evidence_fingerprint
 from app.services.task_dispatcher_service import TaskDispatcherService
 from app.services.task_recovery_service import TaskRecoveryService
 from app.tests.test_celery_routing import broker_app as routing_broker_app
@@ -228,9 +227,6 @@ async def test_completed_outcome_discovery_preserves_cooldown_active_and_campaig
     experiments = ExperimentService(db_session)
     await experiments.approve(result.artifact_id, user)
     before = await FeedbackService(db_session)._input_snapshot(campaign.id)
-    previous.input_snapshot = before
-    previous.evidence_fingerprint = evidence_fingerprint(before)
-    previous.status = FeedbackAnalysisStatus.ACCEPTED
     previous.created_at = datetime.now(UTC) - timedelta(hours=25)
     analyst = Agent(
         name="Commissioning Analyst",
@@ -243,6 +239,12 @@ async def test_completed_outcome_discovery_preserves_cooldown_active_and_campaig
         settings={},
     )
     db_session.add(analyst)
+    await db_session.commit()
+    previous = await FeedbackService(db_session).prepare_analysis(campaign.id)
+    previous.status = FeedbackAnalysisStatus.ACCEPTED
+    previous.created_at = datetime.now(UTC) - timedelta(hours=25)
+    pending = await db_session.get(Task, previous.task_id)
+    pending.status = TaskStatus.COMPLETED
     await db_session.commit()
     discovery = PerformanceAnalysisDiscoveryService(db_session)
     # All publication/feedback evidence is already frozen; an unfinished
@@ -258,18 +260,7 @@ async def test_completed_outcome_discovery_preserves_cooldown_active_and_campaig
     await db_session.commit()
     assert await discovery.discover() == []  # cooldown still applies to outcome evidence
     previous.created_at = datetime.now(UTC) - timedelta(hours=25)
-    pending = Task(
-        campaign_id=campaign.id,
-        task_type=TaskType.ANALYZE_PERFORMANCE,
-        title="Pending analysis prevents duplicate discovery",
-        status=TaskStatus.READY,
-        assigned_agent_id=analyst.id,
-        input_data={},
-        output_data={},
-    )
-    db_session.add(pending)
-    await db_session.flush()
-    previous.task_id = pending.id
+    pending.status = TaskStatus.READY
     previous.status = FeedbackAnalysisStatus.DRAFT
     await db_session.commit()
     assert await discovery.discover() == []

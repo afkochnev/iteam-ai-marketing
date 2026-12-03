@@ -72,6 +72,8 @@ async def _locked_context(
 
 
 def _is_authorized(context: _AnalystContext, task_status: TaskStatus) -> bool:
+    from app.services.analysis_freshness import sha256
+
     run, task, agent, analysis = (
         context.run,
         context.task,
@@ -94,6 +96,22 @@ def _is_authorized(context: _AnalystContext, task_status: TaskStatus) -> bool:
         and analysis.evidence_fingerprint == run.input_data.get("evidence_fingerprint")
         and analysis.evidence_fingerprint == task.input_data.get("evidence_fingerprint")
         and analysis.input_snapshot == run.input_data.get("feedback_snapshot")
+        and (
+            analysis.parent_analysis_id is None
+            or (
+                analysis.model_request_limit == 2
+                and analysis.model_requests_authorized_by_user_id is not None
+                and analysis.model_requests_authorized_at is not None
+            )
+        )
+        and (
+            analysis.analysis_context_digest is None
+            or (
+                analysis.analysis_context_digest == task.input_data.get("analysis_context_digest")
+                and analysis.input_snapshot_digest == task.input_data.get("input_snapshot_digest")
+                and analysis.input_snapshot_digest == sha256(analysis.input_snapshot)
+            )
+        )
         and run.input_data.get("executable_tools") == []
     )
 
@@ -154,6 +172,23 @@ async def _authorized_context(
     if campaign is None or campaign.status is CampaignStatus.ARCHIVED:
         await _reject_authorization(session, context, claiming=claiming)
         return None
+    if context.analysis is not None and context.analysis.parent_analysis_id is not None:
+        from app.models.user import User, UserRole
+
+        approved_by = (
+            await session.get(
+                User, context.analysis.model_requests_authorized_by_user_id, populate_existing=True
+            )
+            if context.analysis.model_requests_authorized_by_user_id
+            else None
+        )
+        if (
+            approved_by is None
+            or not approved_by.is_active
+            or approved_by.role not in {UserRole.ADMIN, UserRole.MANAGER}
+        ):
+            await _reject_authorization(session, context, claiming=claiming)
+            return None
     expected_task = TaskStatus.READY if claiming else TaskStatus.IN_PROGRESS
     if not _is_authorized(context, expected_task):
         await _reject_authorization(session, context, claiming=claiming)
@@ -207,6 +242,22 @@ async def _generate(run_id: UUID) -> None:
                         if context is None:
                             return
                         run = context.run
+                        analysis = context.analysis
+                        assert analysis is not None
+                        if analysis.parent_analysis_id is not None:
+                            if (
+                                analysis.model_request_limit != 2
+                                or analysis.model_requests_used >= 2
+                            ):
+                                raise AppError(
+                                    "ANALYSIS_MODEL_BUDGET_EXHAUSTED",
+                                    "Лимит запросов исчерпан.",
+                                    409,
+                                )
+                            # Reserved in PostgreSQL before external I/O, across
+                            # all retries/runs. A crash may consume a reservation;
+                            # it cannot grant an unaccounted extra request.
+                            analysis.model_requests_used += 1
                         run.request_count = (run.request_count or 0) + 1
                         accounting = dict(run.input_data.get("model_request_accounting") or {})
                         accounting.update(

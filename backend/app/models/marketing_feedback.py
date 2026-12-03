@@ -80,7 +80,17 @@ class MarketingFeedbackAnalysis(UUIDTimestampMixin, Base):
             "campaign_id",
             "evidence_fingerprint",
             unique=True,
-            postgresql_where=text("evidence_fingerprint IS NOT NULL"),
+            postgresql_where=text(
+                "evidence_fingerprint IS NOT NULL AND analysis_context_digest IS NULL"
+            ),
+        ),
+        Index(
+            "uq_analysis_campaign_evidence_context",
+            "campaign_id",
+            "evidence_fingerprint",
+            "analysis_context_digest",
+            unique=True,
+            postgresql_where=text("analysis_context_digest IS NOT NULL"),
         ),
         Index("ix_feedback_analyses_campaign_id", "campaign_id"),
         Index("ix_feedback_analyses_status", "status"),
@@ -101,6 +111,21 @@ class MarketingFeedbackAnalysis(UUIDTimestampMixin, Base):
     experiment_ideas: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     limitations: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     evidence_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    analysis_context_digest: Mapped[str | None] = mapped_column(String(64))
+    analysis_context_version: Mapped[int | None] = mapped_column(Integer)
+    input_snapshot_digest: Mapped[str | None] = mapped_column(String(64))
+    parent_analysis_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("marketing_feedback_analyses.id", ondelete="RESTRICT")
+    )
+    requested_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    model_requests_authorized_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id")
+    )
+    model_requests_authorized_at: Mapped[Any | None] = mapped_column(DateTime(timezone=True))
+    model_request_limit: Mapped[int | None] = mapped_column(Integer)
+    model_requests_used: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     task_id: Mapped[UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="RESTRICT"))
     trigger_source: Mapped[AnalysisTriggerSource | None] = mapped_column(
         Enum(AnalysisTriggerSource, name="analysis_trigger_source")

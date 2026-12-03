@@ -61,12 +61,38 @@ class FeedbackAnalysisResponse(BaseModel):
     limitations: list[str]
     task_id: UUID | None = None
     evidence_fingerprint: str | None = None
+    analysis_context_digest: str | None = None
+    analysis_context_version: int | None = None
+    input_snapshot_digest: str | None = None
+    parent_analysis_id: UUID | None = None
+    requested_by_user_id: UUID | None = None
+    model_requests_authorized_by_user_id: UUID | None = None
+    model_requests_authorized_at: datetime | None = None
+    model_request_limit: int | None = None
+    model_requests_used: int = 0
+    freshness: dict[str, object] | None = None
     trigger_source: str | None = None
     interpretations: list[dict[str, object]] = Field(default_factory=list)
     agent_run_id: UUID | None
     generated_at: datetime | None
     reviewed_by_user_id: UUID | None
     reviewed_at: datetime | None
+
+
+class AnalysisReanalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_reanalysis: Literal[True]
+    expected_context_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_evidence_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    authorize_model_requests: bool = False
+    max_model_requests: Literal[2] | None = None
+
+    @model_validator(mode="after")
+    def require_explicit_budget(self) -> "AnalysisReanalysisRequest":
+        if self.authorize_model_requests != (self.max_model_requests == 2):
+            raise ValueError("Explicit paid consent requires max_model_requests=2")
+        return self
 
 
 class FeedbackEvidenceRef(BaseModel):

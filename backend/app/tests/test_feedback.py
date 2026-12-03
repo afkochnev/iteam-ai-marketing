@@ -86,7 +86,9 @@ async def test_analysis_freezes_input_and_review_is_terminal(
         user,
         {"category": "ENGAGEMENT", "comment": "Практический заход работает лучше."},
     )
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     assert analysis.status is FeedbackAnalysisStatus.DRAFT
     assert len(analysis.input_snapshot["feedback_ids"]) == 1
     events = list(
@@ -209,7 +211,9 @@ async def test_feedback_evidence_validation_rejects_unknown_and_accepts_frozen_r
         user,
         {"category": "TONE", "comment": "Тон стоит сделать теплее."},
     )
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     valid = FeedbackAnalystResult.model_validate(
         {
             "summary": "Наблюдение",
@@ -239,7 +243,9 @@ async def test_accepted_analysis_context_requires_same_campaign_and_terminal_rev
     db_session: AsyncSession,
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     with pytest.raises(AppError) as error:
         await FeedbackService(db_session).accepted_snapshot(analysis.id, campaign.id)
     assert error.value.code == "FEEDBACK_ANALYSIS_NOT_ACCEPTED"
@@ -282,7 +288,9 @@ async def test_director_run_path_binds_exact_accepted_analysis_and_supports_no_a
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     await FeedbackService(db_session).review(analysis.id, user, FeedbackAnalysisStatus.ACCEPTED)
     task, _director = await _director_task(db_session, campaign.id)
 
@@ -322,7 +330,9 @@ async def test_smm_run_path_binds_exact_accepted_analysis(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user, campaign, post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     await FeedbackService(db_session).review(analysis.id, user, FeedbackAnalysisStatus.ACCEPTED)
     task = await db_session.get(Task, post.source_task_id)
     assert task is not None
@@ -359,7 +369,9 @@ async def test_run_path_rejects_non_accepted_feedback_analysis_statuses(
     status: FeedbackAnalysisStatus,
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     analysis.status = status
     await db_session.commit()
     task, _director = await _director_task(db_session, campaign.id)
@@ -385,7 +397,9 @@ async def test_accepting_analysis_does_not_create_downstream_work(
     db_session: AsyncSession,
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     before = len(list((await db_session.scalars(select(AgentRun))).all()))
     await FeedbackService(db_session).review(analysis.id, user, FeedbackAnalysisStatus.ACCEPTED)
     after = len(list((await db_session.scalars(select(AgentRun))).all()))
@@ -397,7 +411,9 @@ async def test_double_reject_is_idempotent_and_accept_conflicts(
     db_session: AsyncSession,
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     rejected = await FeedbackService(db_session).review(
         analysis.id, user, FeedbackAnalysisStatus.REJECTED
     )
@@ -415,7 +431,9 @@ async def test_postgres_accept_reject_race_has_one_terminal_winner(
     db_session: AsyncSession,
 ) -> None:
     user, campaign, _post, _version = await _approved_post(db_session)
-    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(campaign.id)
+    analysis = await LegacyFeedbackFixture(db_session).generate_analysis(
+        campaign.id, context_versioned=True
+    )
     analysis_id = analysis.id
     user_id = user.id
 
