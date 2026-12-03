@@ -150,6 +150,22 @@ async def metric(session, publication, observed, value):
     return row
 
 
+async def legacy_approved(session, experiment_id, user):
+    """Seed a pre-0045 approved record, never approve new work without a plan."""
+    service = ExperimentService(session)
+    row = await service.get(experiment_id)
+    row.status = Status.APPROVED
+    row.approved_by_user_id = user.id
+    row.approved_at = datetime.now(UTC)
+    await service.freeze_baseline(row, now=row.approved_at)
+    await service.record("MARKETING_EXPERIMENT_APPROVED", row, user_id=user.id)
+    await session.commit()
+    response = await service.response(row)
+    assert response.evaluation_status == "LEGACY_UNASSESSED"
+    assert response.evaluation_outcome is None
+    return response
+
+
 @pytest.mark.parametrize(
     "kind",
     ["CONTENT_REVISION", "PUBLICATION_PLAN_REVISION", "STRATEGY_REVIEW", "NO_CHANGE", "EXPERIMENT"],
@@ -415,7 +431,7 @@ async def test_cancel_is_idempotent_without_publication_changes(db_session, stat
     result = await apply(db_session, user, action, config)
     service = ExperimentService(db_session)
     if status is not Status.DRAFT:
-        await service.approve(result.artifact_id, user)
+        await legacy_approved(db_session, result.artifact_id, user)
     if status is Status.RUNNING:
         await service.advance(now=MID)
     first = await service.cancel(result.artifact_id, user)
@@ -437,12 +453,12 @@ async def test_cancel_is_idempotent_without_publication_changes(db_session, stat
     )
 
 
-async def test_separate_approval_and_lifecycle_idempotent(db_session):
+async def test_legacy_approved_lifecycle_remains_idempotent_and_unassessed(db_session):
     user, campaign, _, _, action, _, config = await fixture(db_session)
     result = await apply(db_session, user, action, config)
     service = ExperimentService(db_session)
     assert await service.advance(now=END) == []
-    first = await service.approve(result.artifact_id, user)
+    first = await legacy_approved(db_session, result.artifact_id, user)
     again = await service.approve(result.artifact_id, user)
     assert first.status is Status.APPROVED and first.approved_at == again.approved_at
     assert await service.advance(now=MID - timedelta(seconds=1)) == []
@@ -479,7 +495,7 @@ async def test_deterministic_latest_snapshot_null_and_zero(db_session, b, e):
     future = await metric(db_session, pubs[0], MID + timedelta(seconds=1), 999)
     experiment = await metric(db_session, pubs[1], END, e)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     await service.advance(now=END + timedelta(days=1))
     row = await service.get(result.artifact_id)
     data = row.result_data
@@ -516,7 +532,7 @@ async def test_unpublished_and_window_limitations(db_session):
     await metric(db_session, pubs[0], MID, 10)
     await metric(db_session, pubs[1], END, 500)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     await service.advance(now=END)
     row = await service.get(result.artifact_id)
     assert row.result_data["groups"]["EXPERIMENT"]["mean"] is None
@@ -531,7 +547,7 @@ async def test_baseline_is_frozen_on_approval_despite_late_backdated_metrics(db_
     baseline = await metric(db_session, pubs[0], MID - timedelta(hours=1), 10)
     await metric(db_session, pubs[1], END, 20)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     late = await metric(db_session, pubs[0], MID, 900)
     await service.advance(now=END)
     row = await service.get(result.artifact_id)
@@ -548,7 +564,7 @@ async def test_pre_window_or_pre_publication_snapshot_cannot_be_experiment_evide
     await metric(db_session, pubs[0], START - timedelta(seconds=1), 100)
     await metric(db_session, pubs[1], MID + timedelta(hours=1), 200)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     await service.advance(now=END)
     row = await service.get(result.artifact_id)
     assert row.result_data["groups"]["BASELINE"]["mean"] is None
@@ -566,7 +582,7 @@ async def test_completed_experiment_closes_analysis_evidence_loop(db_session):
     baseline = await metric(db_session, pubs[0], MID, 10)
     experimental = await metric(db_session, pubs[1], END, 20)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     before = await FeedbackService(db_session)._input_snapshot(campaign.id)
     assert before["completed_experiments"] == []
     await service.advance(now=END)
@@ -668,7 +684,7 @@ async def test_api_auth_create_get_approve_cancel(client, db_session):
     assert response.json()["status"] == "DRAFT"
     assert (await client.get(f"/api/v1/experiments/{eid}")).status_code == 200
     assert len((await client.get(f"/api/v1/campaigns/{campaign.id}/experiments")).json()) == 1
-    assert (await client.post(f"/api/v1/experiments/{eid}/approve")).json()["status"] == "APPROVED"
+    assert (await client.post(f"/api/v1/experiments/{eid}/approve")).status_code == 409
     assert (await client.post(f"/api/v1/experiments/{eid}/cancel")).json()["status"] == "CANCELLED"
     body.pop("source_optimization_action_id")
     assert (
@@ -684,7 +700,7 @@ async def test_partial_coverage_unequal_groups_and_low_observation_warning(db_se
     await metric(db_session, extra, MID, None)
     await metric(db_session, pubs[1], END, 20)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     await service.advance(now=END)
     row = await service.get(result.artifact_id)
     baseline = row.result_data["groups"]["BASELINE"]
@@ -707,7 +723,7 @@ async def test_equal_observed_times_have_stable_id_tiebreaker(db_session):
     await db_session.commit()
     expected = max([first, second], key=lambda row: row.id)
     service = ExperimentService(db_session)
-    await service.approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
     await service.advance(now=END)
     row = await service.get(result.artifact_id)
     assert row.result_data["groups"]["BASELINE"]["observations"][0]["snapshot_id"] == str(
@@ -720,7 +736,7 @@ async def test_concurrent_lifecycle_completes_once(db_session):
     result = await apply(db_session, user, action, config)
     await metric(db_session, pubs[0], MID, 10)
     await metric(db_session, pubs[1], END, 20)
-    await ExperimentService(db_session).approve(result.artifact_id, user)
+    await legacy_approved(db_session, result.artifact_id, user)
 
     async def advance():
         async with async_session_factory() as session:

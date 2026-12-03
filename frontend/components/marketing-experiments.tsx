@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { experimentsApi, optimizationApi, publicationsApi, type ExperimentConfiguration, type MarketingExperiment, type OptimizationAction, type Publication } from "@/lib/api";
 import { FriendlyError } from "@/components/friendly-error";
 import { HypothesisVersionPicker, type HypothesisBindingChoice } from "@/components/hypothesis-version-picker";
+import { ExperimentEvaluation } from "@/components/experiment-evaluation";
 
 const refreshEvent = "marketing-experiment-created";
 const states = {DRAFT: "Черновик", APPROVED: "Утверждён", RUNNING: "Наблюдение идёт", COMPLETED: "Завершён", CANCELLED: "Отменён"};
@@ -24,7 +25,7 @@ export function ExperimentCreateForm({action, campaignId, archived, onCreated}: 
   if (!spec) return null;
   const times = Object.values(dates).map(value => value ? new Date(value).getTime() : NaN);
   const completeDates = times.every(Number.isFinite);
-  const validDates = completeDates && times[0] < times[1] && times[1] <= times[2] && times[2] < times[3];
+  const validDates = completeDates && times[0] < times[1] && times[1] < times[2] && times[2] < times[3] && times[1] - times[0] === times[3] - times[2];
   function choose(id: string, checked: boolean, group: "BASELINE" | "EXPERIMENT") {
     const update = group === "BASELINE" ? setBaseline : setExperiment;
     update(current => checked ? [...current, id] : current.filter(value => value !== id));
@@ -49,7 +50,7 @@ export function ExperimentCreateForm({action, campaignId, archived, onCreated}: 
     {spec.minimum_observation_requirement && <p>Минимальное требование: {spec.minimum_observation_requirement}</p>}
     <HypothesisVersionPicker campaignId={campaignId} disabled={busy || archived} onChange={setHypothesisBinding} />
     {Object.entries(dateLabels).map(([key, label]) => <label key={key}>{label}<input type="datetime-local" required disabled={busy || archived} value={dates[key as keyof typeof dates]} onChange={event => setDates(current => ({...current, [key]: event.target.value}))} /></label>)}
-    {completeDates && !validDates && <p role="alert">Периоды должны быть последовательными: начало baseline &lt; конец baseline ≤ начало experiment &lt; конец experiment.</p>}
+    {completeDates && !validDates && <p role="alert">Периоды должны быть последовательными, иметь равную длительность и не касаться границами: начало baseline &lt; конец baseline &lt; начало experiment &lt; конец experiment.</p>}
     {(["BASELINE", "EXPERIMENT"] as const).map(role => <fieldset key={role} disabled={busy || archived}><legend>{role === "BASELINE" ? "Baseline публикации" : "Experiment публикации"}</legend>{publications.map(publication => <label key={publication.id}><input type="checkbox" checked={(role === "BASELINE" ? baseline : experiment).includes(publication.id)} disabled={(role === "BASELINE" ? experiment : baseline).includes(publication.id)} onChange={event => choose(publication.id, event.target.checked, role)} />{publication.id} · {publication.channel} · {publication.status} · версия {publication.content_version_id}</label>)}</fieldset>)}
     {!publications.length && <p>Для эксперимента нужны существующие публикации обеих групп.</p>}
     {Boolean(error) && <FriendlyError error={error} />}
@@ -69,10 +70,10 @@ export function MarketingExperimentsPanel({campaignId, archived}: {campaignId: s
     load(); window.addEventListener(refreshEvent, load);
     return () => {active = false; window.removeEventListener(refreshEvent, load);};
   }, [campaignId]);
-  async function decide(id: string, decision: "approve" | "cancel") {
+  async function cancel(id: string) {
     if (pending.current || archived) return;
     pending.current = true; setBusy(true); setError(null);
-    try {await experimentsApi[decision](id); await reload();}
+    try {await experimentsApi.cancel(id); await reload();}
     catch (reason) {setError(reason);}
     finally {pending.current = false; setBusy(false);}
   }
@@ -90,8 +91,8 @@ export function MarketingExperimentsPanel({campaignId, archived}: {campaignId: s
       {row.result_summary && <p>{row.result_summary}</p>}
       {row.limitations.length > 0 && <ul aria-label="Ограничения">{row.limitations.map(value => <li key={value}>{value}</li>)}</ul>}
       <p>Сравнение описательное; причинный эффект и статистическая значимость не оцениваются.</p>
-      {row.status === "DRAFT" && <button disabled={busy || archived} onClick={() => decide(row.id, "approve")}>Утвердить эксперимент</button>}
-      {["DRAFT", "APPROVED", "RUNNING"].includes(row.status) && <button className="secondary" disabled={busy || archived} onClick={() => decide(row.id, "cancel")}>Отменить</button>}
+      <ExperimentEvaluation experiment={row} archived={archived} onChanged={reload} />
+      {["DRAFT", "APPROVED", "RUNNING"].includes(row.status) && <button className="secondary" disabled={busy || archived} onClick={() => cancel(row.id)}>Отменить</button>}
     </article>)}
   </section>;
 }

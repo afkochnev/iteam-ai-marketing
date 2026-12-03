@@ -13,6 +13,7 @@ from app.core.config import Settings, settings
 from app.core.runtime_telemetry import AI_EXECUTION_QUEUE, AI_ISOLATED_QUEUE, LEGACY_AI_QUEUES
 from app.models.agent import Agent, AgentStatus
 from app.models.agent_run import AgentRunStatus
+from app.models.marketing_experiment import ExperimentStatus, MarketingExperiment
 from app.models.marketing_feedback import FeedbackAnalysisStatus, MarketingFeedbackAnalysis
 from app.models.task import Task, TaskStatus, TaskType
 from app.services.agent_run_service import AgentRunService
@@ -225,7 +226,15 @@ async def test_completed_outcome_discovery_preserves_cooldown_active_and_campaig
     await experiment_metric(db_session, publications[0], MID, 10)
     await experiment_metric(db_session, publications[1], END, 20)
     experiments = ExperimentService(db_session)
-    await experiments.approve(result.artifact_id, user)
+    # This historical trial was approved before the formal evaluation contract.
+    # Exercise legacy outcome discovery without issuing a new approval command.
+    experiment = await db_session.get(MarketingExperiment, result.artifact_id)
+    assert experiment is not None
+    experiment.status = ExperimentStatus.APPROVED
+    experiment.approved_by_user_id = user.id
+    experiment.approved_at = config.experiment_start - timedelta(seconds=1)
+    await db_session.commit()
+    assert (await experiments.response(experiment)).evaluation_status == "LEGACY_UNASSESSED"
     before = await FeedbackService(db_session)._input_snapshot(campaign.id)
     previous.created_at = datetime.now(UTC) - timedelta(hours=25)
     analyst = Agent(

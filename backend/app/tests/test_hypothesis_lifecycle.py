@@ -27,6 +27,7 @@ from app.models.hypothesis import HypothesisVersion, MarketingHypothesis
 from app.models.hypothesis_lifecycle import (
     HypothesisAnalysisSource,
     HypothesisDecision,
+    HypothesisDecisionResult,
     HypothesisEvent,
     HypothesisExperiment,
     HypothesisHead,
@@ -755,7 +756,9 @@ async def test_experiments_pin_approved_version_and_decisions_freeze_exact_compl
                 await session.execute(statement)
     await metric(session, publications[0], MID, 10)
     await metric(session, publications[1], END, 20)
-    await ExperimentService(session).approve(response.id, user)
+    from app.tests.test_experiments import legacy_approved
+
+    await legacy_approved(session, response.id, user)
     await ExperimentService(session).advance(now=END)
     experiment = await session.get(MarketingExperiment, response.id)
     assert experiment.status == ExperimentStatus.COMPLETED
@@ -769,6 +772,14 @@ async def test_experiments_pin_approved_version_and_decisions_freeze_exact_compl
             ),
         )
     assert wrong_version.value.code == "HYPOTHESIS_DECISION_EXPERIMENT_INVALID"
+    with pytest.raises(AppError) as insufficient:
+        await service.record_decision(
+            campaign.id,
+            detail.id,
+            user,
+            invalid_decision.model_copy(update={"expected_revision": detail.revision}),
+        )
+    assert insufficient.value.code == "HYPOTHESIS_DECISION_INSUFFICIENT_EVIDENCE"
     detail = await service.record_decision(
         campaign.id,
         detail.id,
@@ -776,6 +787,7 @@ async def test_experiments_pin_approved_version_and_decisions_freeze_exact_compl
         invalid_decision.model_copy(
             update={
                 "expected_revision": detail.revision,
+                "result": HypothesisDecisionResult.INCONCLUSIVE,
                 "evidence_summary": "Human reviewed descriptive experiment and stated limitations",
             }
         ),

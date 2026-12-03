@@ -3,7 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter
 
 from app.api.dependencies import CurrentUser, SessionDependency
-from app.schemas.experiment import ExperimentCreate, ExperimentResponse
+from app.schemas.experiment import (
+    ExperimentApproveRequest,
+    ExperimentCreate,
+    ExperimentEvaluationPlanCreate,
+    ExperimentResponse,
+)
 from app.services.experiment_service import ExperimentService
 from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
 
@@ -40,9 +45,22 @@ async def get_experiment(
 
 @router.post("/experiments/{experiment_id}/approve", response_model=ExperimentResponse)
 async def approve_experiment(
-    experiment_id: UUID, user: CurrentUser, session: SessionDependency
+    experiment_id: UUID,
+    user: CurrentUser,
+    session: SessionDependency,
+    payload: ExperimentApproveRequest | None = None,
 ) -> ExperimentResponse:
-    return await ExperimentService(session).approve(experiment_id, user)
+    return await ExperimentService(session).approve(experiment_id, user, payload)
+
+
+@router.post("/experiments/{experiment_id}/evaluation-plans", response_model=ExperimentResponse)
+async def create_evaluation_plan(
+    experiment_id: UUID,
+    payload: ExperimentEvaluationPlanCreate,
+    user: CurrentUser,
+    session: SessionDependency,
+) -> ExperimentResponse:
+    return await ExperimentService(session).create_evaluation_plan(experiment_id, user, payload)
 
 
 @router.post("/experiments/{experiment_id}/cancel", response_model=ExperimentResponse)

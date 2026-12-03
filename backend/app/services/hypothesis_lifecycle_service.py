@@ -540,6 +540,7 @@ class HypothesisLifecycleService:
                 409,
             )
         results: dict[str, Any] = {}
+        sufficient_evidence = False
         for experiment_id in sorted(payload.experiment_ids):
             link = await self.session.get(HypothesisExperiment, experiment_id)
             experiment = await self.session.get(
@@ -563,6 +564,20 @@ class HypothesisLifecycleService:
                 "result_data": experiment.result_data,
                 "success_metric": experiment.success_metric.value,
             }
+            from app.models.experiment_evaluation import ExperimentEvaluationResult
+
+            formal = await self.session.get(ExperimentEvaluationResult, experiment_id)
+            sufficient_evidence |= formal is not None and formal.result["outcome"] in {
+                "MET",
+                "NOT_MET",
+            }
+        if payload.result.value in {"SUPPORTED", "NOT_SUPPORTED"} and not sufficient_evidence:
+            raise AppError(
+                "HYPOTHESIS_DECISION_INSUFFICIENT_EVIDENCE",
+                "A conclusive decision requires sufficient owner-approved formal measurements. "
+                "Legacy or insufficient observations can support an INCONCLUSIVE decision.",
+                422,
+            )
         for analysis_id in payload.source_analysis_ids:
             if await self.session.get(HypothesisAnalysisSource, (version.id, analysis_id)) is None:
                 raise AppError(

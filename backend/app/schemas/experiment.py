@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.marketing_experiment import (
     ExperimentMetric,
@@ -46,6 +47,76 @@ class ExperimentPublicationResponse(BaseModel):
     role: ExperimentPublicationRole
 
 
+class ExperimentSuccessCriterion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    basis: Literal["ABSOLUTE_DELTA", "PERCENT_DELTA"]
+    operator: Literal["GTE", "LTE"]
+    threshold: str = Field(min_length=1, max_length=180)
+
+    @field_validator("threshold")
+    @classmethod
+    def bounded_exact_number(cls, value: str) -> str:
+        from app.services.analysis_claims import exact
+
+        if exact(value) is None:
+            raise ValueError("Threshold must be a finite decimal within the supported range")
+        return value
+
+
+class ExperimentEvaluationCriteria(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[1] = 1
+    method: Literal["SINGLE_CHANNEL_FIXED_AGE_MEAN_V1"] = "SINGLE_CHANNEL_FIXED_AGE_MEAN_V1"
+    target_age_seconds: int = Field(ge=1, le=2592000, strict=True)
+    tolerance_seconds: int = Field(ge=0, le=604800, strict=True)
+    min_baseline_publications: int = Field(ge=1, le=100, strict=True)
+    min_experiment_publications: int = Field(ge=1, le=100, strict=True)
+    success: ExperimentSuccessCriterion
+
+
+class ExperimentEvaluationPlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0, strict=True)
+    criteria: ExperimentEvaluationCriteria
+    comment: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("comment")
+    @classmethod
+    def nonempty_comment(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A human explanation is required")
+        return value
+
+
+class ExperimentApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_plan_id: UUID
+    expected_plan_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    attests_hypothesis_criterion: Literal[True]
+
+
+class ExperimentEvaluationPlanResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    revision: int
+    criteria: ExperimentEvaluationCriteria
+    plan_snapshot: dict[str, Any]
+    plan_hash: str
+    comment: str
+    created_by: UUID
+    created_at: datetime
+
+
+class ExperimentEvaluationApprovalResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    plan_id: UUID
+    plan_hash: str
+    approved_by: UUID
+    approved_at: datetime
+    measurement_deadline: datetime
+    baseline_evidence: dict[str, Any]
+
+
 class ExperimentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -74,3 +145,10 @@ class ExperimentResponse(BaseModel):
     cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    evaluation_plans: list[ExperimentEvaluationPlanResponse] = Field(default_factory=list)
+    evaluation_approval: ExperimentEvaluationApprovalResponse | None = None
+    evaluation_result: dict[str, Any] | None = None
+    evaluation_outcome: Literal["MET", "NOT_MET", "INSUFFICIENT_DATA"] | None = None
+    evaluation_status: Literal[
+        "LEGACY_UNASSESSED", "PLAN_REQUIRED", "PLANNED", "APPROVED", "EVALUATED"
+    ] = "LEGACY_UNASSESSED"

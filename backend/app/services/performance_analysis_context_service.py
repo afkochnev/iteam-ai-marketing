@@ -10,6 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.campaign_kpi import CampaignKPI
 from app.models.content import ContentDerivation, ContentItem, ContentVersion, ContentVersionSource
+from app.models.experiment_evaluation import (
+    ExperimentEvaluationApproval,
+    ExperimentEvaluationPlan,
+    ExperimentEvaluationResult,
+)
 from app.models.knowledge import (
     KnowledgeItem,
     KnowledgeItemStatus,
@@ -199,6 +204,51 @@ class PerformanceAnalysisContextService:
             "items": items[:40],
             "input_versions": input_versions,
         }
+
+    async def experiment_evaluations(self, campaign_id: UUID) -> list[dict[str, Any]]:
+        plans = list(
+            await self.session.scalars(
+                select(ExperimentEvaluationPlan)
+                .join(
+                    MarketingExperiment,
+                    MarketingExperiment.id == ExperimentEvaluationPlan.experiment_id,
+                )
+                .where(MarketingExperiment.campaign_id == campaign_id)
+                .order_by(ExperimentEvaluationPlan.experiment_id, ExperimentEvaluationPlan.revision)
+            )
+        )
+        experiments: dict[UUID, dict[str, Any]] = {}
+        for plan in plans:
+            if plan.experiment_id not in experiments:
+                approval = await self.session.get(ExperimentEvaluationApproval, plan.experiment_id)
+                result = await self.session.get(ExperimentEvaluationResult, plan.experiment_id)
+                experiments[plan.experiment_id] = {
+                    "experiment_id": plan.experiment_id,
+                    "plans": [],
+                    "approval": {
+                        "plan_id": approval.plan_id,
+                        "plan_hash": approval.plan_hash,
+                        "approved_by": approval.approved_by,
+                        "approved_at": approval.approved_at,
+                        "measurement_deadline": approval.measurement_deadline,
+                        "baseline_evidence": approval.baseline_evidence,
+                    }
+                    if approval
+                    else None,
+                    "evaluation_result": result.result if result else None,
+                }
+            experiments[plan.experiment_id]["plans"].append(
+                {
+                    "id": plan.id,
+                    "revision": plan.revision,
+                    "plan_hash": plan.plan_hash,
+                    "plan_snapshot": plan.plan_snapshot,
+                    "created_by": plan.created_by,
+                    "created_at": plan.created_at,
+                    "comment": plan.comment,
+                }
+            )
+        return [freeze_json(value) for value in experiments.values()]
 
     async def completed_experiments(self, campaign_id: UUID) -> list[dict[str, Any]]:
         rows = list(
