@@ -1,0 +1,646 @@
+{
+  "observed_utc": "2026-12-03T14:56:05.253223+00:00",
+  "site": "https://blog.iteam.ru",
+  "scope": "Unauthenticated public GET/OPTIONS only; route/schema presence does not prove authenticated write support or user permissions.",
+  "write_requests": 0,
+  "credentials_read": 0,
+  "model_requests": 0,
+  "rows": [
+    {
+      "url": "https://blog.iteam.ru/wp-json/",
+      "method": "GET",
+      "authenticated": false,
+      "http_status": 200,
+      "final_url": "https://blog.iteam.ru/wp-json/",
+      "response_sha256": "16eecd7d83764b912ffb7dffb94286bd15c098f9213882aa74550b143809d671",
+      "bytes": 470077,
+      "status": "PUBLIC_READ_OBSERVED",
+      "namespaces": [
+        "oembed/1.0",
+        "iteam/v1",
+        "aioseoTableOfContents/v1",
+        "yoast/v1",
+        "redirection/v1",
+        "wp/v2",
+        "wp-site-health/v1",
+        "wp-block-editor/v1",
+        "wp-abilities/v1"
+      ],
+      "route_presence": {
+        "/wp/v2/posts": true,
+        "/wp/v2/media": true,
+        "/wp/v2/categories": true,
+        "/wp/v2/tags": true
+      }
+    },
+    {
+      "url": "https://blog.iteam.ru/wp-json/wp/v2/types/post",
+      "method": "GET",
+      "authenticated": false,
+      "status": "UNVERIFIED_TRANSPORT_OR_FORMAT_ERROR",
+      "error_type": "URLError"
+    },
+    {
+      "url": "https://blog.iteam.ru/wp-json/wp/v2/posts",
+      "method": "OPTIONS",
+      "authenticated": false,
+      "http_status": 200,
+      "final_url": "https://blog.iteam.ru/wp-json/wp/v2/posts",
+      "response_sha256": "09d10998b6c355c8a1ad6e9e086cad59ddb0365c38d726daa208e732f31831f2",
+      "bytes": 41176,
+      "status": "PUBLIC_READ_OBSERVED",
+      "schema_fields": {
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "date_gmt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "guid": {
+          "type": "object",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "id": {
+          "type": "integer",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "link": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "modified": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "modified_gmt": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "slug": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "password": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "edit"
+          ]
+        },
+        "permalink_template": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "generated_slug": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "class_list": {
+          "type": "array",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "title": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "content": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "author": {
+          "type": "integer",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "excerpt": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "featured_media": {
+          "type": "integer",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "comment_status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "ping_status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "meta": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "sticky": {
+          "type": "boolean",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "template": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "categories": {
+          "type": "array",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        }
+      },
+      "meta_properties": [
+        "_yoast_wpseo_focuskw",
+        "_yoast_wpseo_title",
+        "_yoast_wpseo_metadesc",
+        "_iteam_format",
+        "footnotes"
+      ],
+      "endpoint_methods": [
+        [
+          "GET"
+        ],
+        [
+          "POST"
+        ]
+      ]
+    },
+    {
+      "url": "https://blog.iteam.ru/wp-json/wp/v2/media",
+      "method": "OPTIONS",
+      "authenticated": false,
+      "http_status": 200,
+      "final_url": "https://blog.iteam.ru/wp-json/wp/v2/media",
+      "response_sha256": "df8633ada0c9c31e28f9037d3bbb39e69c184b5cc9271082f796de57b57a902a",
+      "bytes": 28717,
+      "status": "PUBLIC_READ_OBSERVED",
+      "schema_fields": {
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "date_gmt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "guid": {
+          "type": "object",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "id": {
+          "type": "integer",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "link": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "modified": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "modified_gmt": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "slug": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "permalink_template": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "generated_slug": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "class_list": {
+          "type": "array",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "title": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "author": {
+          "type": "integer",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "featured_media": {
+          "type": "integer",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "comment_status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "ping_status": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "meta": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "template": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "alt_text": {
+          "type": "string",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "caption": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "description": {
+          "type": "object",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "media_type": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "mime_type": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "media_details": {
+          "type": "object",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "post": {
+          "type": "integer",
+          "readonly": false,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "source_url": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit",
+            "embed"
+          ]
+        },
+        "missing_image_sizes": {
+          "type": "array",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "filename": {
+          "type": "string",
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "filesize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "readonly": true,
+          "context": [
+            "view",
+            "edit"
+          ]
+        },
+        "exif_orientation": {
+          "type": "integer",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "image_quality": {
+          "type": "object",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "image_output_format": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        },
+        "image_save_progressive": {
+          "type": "boolean",
+          "readonly": true,
+          "context": [
+            "edit"
+          ]
+        }
+      },
+      "meta_properties": [],
+      "endpoint_methods": [
+        [
+          "GET"
+        ],
+        [
+          "POST"
+        ]
+      ]
+    },
+    {
+      "url": "https://blog.iteam.ru/wp-json/wp/v2/posts?per_page=1&_fields=id,link,slug,excerpt,categories,tags,featured_media,meta,yoast_head_json",
+      "method": "GET",
+      "authenticated": false,
+      "http_status": 200,
+      "final_url": "https://blog.iteam.ru/wp-json/wp/v2/posts?per_page=1&_fields=id,link,slug,excerpt,categories,tags,featured_media,meta,yoast_head_json",
+      "response_sha256": "365a6122202c9f9f5f8530fa85a680f892730bfdcfe023c1fd0567334947cb0e",
+      "bytes": 11902,
+      "status": "PUBLIC_READ_OBSERVED",
+      "sample_count": 1,
+      "public_sample_field_names": [
+        "categories",
+        "excerpt",
+        "featured_media",
+        "id",
+        "link",
+        "meta",
+        "slug",
+        "tags",
+        "yoast_head_json"
+      ],
+      "public_sample_meta_field_names": [
+        "_iteam_format",
+        "footnotes"
+      ]
+    }
+  ],
+  "raw_responses_stored": false
+}
