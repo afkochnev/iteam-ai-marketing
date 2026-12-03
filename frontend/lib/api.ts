@@ -121,7 +121,33 @@ export interface AnalysisFreshness {
   cooldown_until: string | null;
 }
 export interface ReanalysisRequest { confirm_reanalysis: true; expected_context_digest: string; expected_evidence_fingerprint: string; authorize_model_requests: boolean; max_model_requests?: 2; }
-export interface FeedbackAnalysis { requested_by_user_id?: string | null; model_requests_authorized_by_user_id?: string | null; model_requests_authorized_at?: string | null; model_request_limit?: number | null; model_requests_used?: number; analysis_context_digest?: string | null; analysis_context_version?: number | null; parent_analysis_id?: string | null; freshness?: AnalysisFreshness; task_id?: string | null; evidence_fingerprint?: string | null; trigger_source?: "MANUAL" | "AUTOMATIC" | null; interpretations?: Array<Record<string, unknown>>; id: string; campaign_id: string; status: "DRAFT" | "ACCEPTED" | "REJECTED" | "FAILED"; strategy_version: number; summary: string; input_snapshot: Record<string, unknown>; findings: Array<Record<string, unknown>>; recommendations: Array<Record<string, unknown>>; experiment_ideas: Array<Record<string, unknown>>; limitations: string[]; agent_run_id: string | null; generated_at: string | null; reviewed_by_user_id: string | null; reviewed_at: string | null; }
+export interface AnalysisClaim {
+  claim_id: string;
+  label: string;
+  label_status: "UNVERIFIED";
+  assertion_type: "DESCRIPTIVE" | "CORRELATION" | "CAUSAL";
+  calculation_id: string;
+  status: "VERIFIED" | "REJECTED" | "INSUFFICIENT_DATA";
+  asserted_value: string | null;
+  computed_value: string | null;
+  unit: string | null;
+  metric: string | null;
+  source_ids: string[];
+  method: string | null;
+  periods: Array<Record<string, unknown>>;
+  cohort_scope: string | Record<string, unknown> | null;
+  reasons: Array<{ code: string; message: string }>;
+}
+export interface ClaimVerification {
+  version: 1;
+  scope: "STRUCTURED_CALCULATIONS_ONLY";
+  free_prose_status: "UNVERIFIED";
+  verified_count: number;
+  rejected_count: number;
+  insufficient_data_count: number;
+  claims: AnalysisClaim[];
+}
+export interface FeedbackAnalysis { claim_verification?: ClaimVerification | null; requested_by_user_id?: string | null; model_requests_authorized_by_user_id?: string | null; model_requests_authorized_at?: string | null; model_request_limit?: number | null; model_requests_used?: number; analysis_context_digest?: string | null; analysis_context_version?: number | null; parent_analysis_id?: string | null; freshness?: AnalysisFreshness; task_id?: string | null; evidence_fingerprint?: string | null; trigger_source?: "MANUAL" | "AUTOMATIC" | null; interpretations?: Array<Record<string, unknown>>; id: string; campaign_id: string; status: "DRAFT" | "ACCEPTED" | "REJECTED" | "FAILED"; strategy_version: number; summary: string; input_snapshot: Record<string, unknown>; findings: Array<Record<string, unknown>>; recommendations: Array<Record<string, unknown>>; experiment_ideas: Array<Record<string, unknown>>; limitations: string[]; agent_run_id: string | null; generated_at: string | null; reviewed_by_user_id: string | null; reviewed_at: string | null; }
 export type PublicationPlanStatus = "DRAFT" | "WAITING_APPROVAL" | "APPROVED" | "REJECTED" | "ARCHIVED";
 export interface PublicationCollisionWarning { type: "NEAR_EXISTING_PUBLICATION"; publication_id: string; channel: "TELEGRAM" | "VK"; scheduled_at: string; delta_minutes: number; }
 export interface PublicationPlanItem { id: string; position: number; scheduled_at: string; channel: "TELEGRAM" | "VK"; source_content_item_id: string; source_content_version_id: string; topic: string; angle: string; purpose: string; format: string; message_brief: string; source_claim_ids: string[] | null; source_support_summary: string | null; status: "PLANNED" | "REMOVED"; near_publication_warnings: PublicationCollisionWarning[]; }

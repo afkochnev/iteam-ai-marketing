@@ -2,6 +2,8 @@
 
 ## Приёмка и границы
 
+Выпуск #113 сохраняет canonical context algorithm v1 и evidence identity, добавляет замороженный `claim_catalog` version/digest и повышает interpretation contract до `marketing-analysis-context-v2-structured-claims`. Старый interpretation contract получает UNKNOWN без backfill; подробности в [контракте проверяемых утверждений](analysis-claim-verification-contract.md). Сама смена контракта не запускает модель и не меняет историческое review.
+
 Версия реализует машинное сравнение структурированных входов, а не проверку истинности произвольного текста. Read-only freshness никогда не вызывает модель, не создаёт задачи и не меняет историческое решение владельца. Старые отчёты, ACCEPTED/REJECTED, AgentRun и provenance сохраняются без backfill.
 
 ## Два независимых идентификатора

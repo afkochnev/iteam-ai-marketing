@@ -14,7 +14,7 @@ from typing import Any
 from app.services.performance_evidence import canonical_json, evidence_fingerprint
 
 CONTEXT_VERSION = 1
-INTERPRETATION_CONTRACT = "marketing-analysis-context-v1"
+INTERPRETATION_CONTRACT = "marketing-analysis-context-v2-structured-claims"
 
 
 def sha256(value: Any) -> str:
@@ -76,6 +76,10 @@ def context_payload(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {
         "version": CONTEXT_VERSION,
         "interpretation_contract": INTERPRETATION_CONTRACT,
+        "claims_contract": {
+            "version": snapshot.get("claim_catalog", {}).get("version"),
+            "catalog_digest": snapshot.get("claim_catalog", {}).get("digest"),
+        },
         "campaign_id": snapshot["campaign_id"],
         "goal": normalized(campaign.get("goal")),
         "strategy": normalized(campaign.get("strategy")),
@@ -216,7 +220,7 @@ def compare_inputs(
             # understands its reason code. A mismatched digest is never CURRENT.
             status, codes = "UNKNOWN", ["CONTRACT_CHANGED"]
         # Same-ID source edits violate immutable evidence identity.
-        for field in ("metrics", "feedback"):
+        for field in ("metrics", "feedback", "claim_metric_sources"):
             old_values = {item["id"]: item for item in frozen.get(field, [])}
             new_values = {item["id"]: item for item in current.get(field, [])}
             if any(

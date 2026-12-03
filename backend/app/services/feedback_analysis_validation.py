@@ -14,6 +14,7 @@ from app.services.performance_evidence import canonical_json
 
 
 class ValidationCode(StrEnum):
+    JSON_INVALID = "JSON_INVALID"
     SCHEMA_INVALID = "SCHEMA_INVALID"
     INTERPRETATION_INDEX_INVALID = "INTERPRETATION_INDEX_INVALID"
     EVIDENCE_REF_INVALID = "EVIDENCE_REF_INVALID"
@@ -29,6 +30,10 @@ class SafeValidationFailure:
 
 
 REPAIR_INSTRUCTIONS = {
+    ValidationCode.JSON_INVALID: (
+        "Return one valid JSON object, without Markdown fences or duplicate keys. "
+        "The response is preserved before parsing; do not include any extra text."
+    ),
     ValidationCode.SCHEMA_INVALID: (
         "Return only fields defined by FeedbackAnalystResult; no additional fields. "
         "Use the exact schema types."
@@ -59,6 +64,8 @@ REPAIR_INSTRUCTIONS = {
 
 def classify_feedback_analysis_validation_error(error: Exception) -> SafeValidationFailure:
     if isinstance(error, AppError):
+        if error.code == "FEEDBACK_RESPONSE_JSON_INVALID":
+            return SafeValidationFailure(ValidationCode.JSON_INVALID, "PARSE")
         code = (
             ValidationCode.EVIDENCE_REF_INVALID
             if error.code == "FEEDBACK_EVIDENCE_INVALID"
@@ -129,7 +136,10 @@ def feedback_analysis_constraints(snapshot: dict[str, Any]) -> str:
                 "Allowed actions": actions,
                 "experiment_success_metrics": list(ExperimentMetric),
                 "mandatory_grounding_contract": {
-                    "version": 1,
+                    "version": 2,
+                    "structured_claim_contract_version": 1,
+                    "free_prose_verification": "UNVERIFIED",
+                    "claim_catalog_is_application_owned": True,
                     "numeric_claims_require_frozen_observations": True,
                     "kpi_evaluations_authoritative_for_own_period_and_channel": True,
                     "null_equals_measured_zero": False,
@@ -157,6 +167,11 @@ def feedback_analysis_constraints(snapshot: dict[str, Any]) -> str:
             }
         )
         + "\nsupporting_findings uses zero-based indexes into the findings array you return. "
+        "For numeric_claims choose an exact claim_catalog calculation ID and all its source_ids; "
+        "copy the server computed_value as a JSON string or null. Never invent calculation IDs, "
+        "metrics, missing values, percentages, causal effects or correlation. Only DESCRIPTIVE "
+        "structured calculations can currently be verified. All labels and free prose remain "
+        "UNVERIFIED even when arithmetic is correct. Return exactly one JSON object. "
         "Return only FeedbackAnalystResult fields and types, no additional fields. "
         "If no justified executable change exists, use a valid NO_CHANGE or recommendations = []. "
         "Do not invent targets. NO_CHANGE requires experiment_spec = null."

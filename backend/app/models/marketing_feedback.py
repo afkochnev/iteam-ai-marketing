@@ -110,6 +110,7 @@ class MarketingFeedbackAnalysis(UUIDTimestampMixin, Base):
     recommendations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     experiment_ideas: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     limitations: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    claim_verification: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     evidence_fingerprint: Mapped[str | None] = mapped_column(String(64))
     analysis_context_digest: Mapped[str | None] = mapped_column(String(64))
     analysis_context_version: Mapped[int | None] = mapped_column(Integer)

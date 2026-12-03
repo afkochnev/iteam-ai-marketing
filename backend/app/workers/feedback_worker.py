@@ -23,6 +23,12 @@ from app.models.marketing_feedback import FeedbackAnalysisStatus, MarketingFeedb
 from app.models.task import Task, TaskStatus, TaskType
 from app.schemas.feedback import FeedbackAnalystResult
 from app.services.activity_log_service import ActivityLogService
+from app.services.analysis_claims import verify_claims
+from app.services.analysis_response_evidence import (
+    parse_model_response,
+    record_raw_response,
+    record_response_validation,
+)
 from app.services.feedback_analysis_validation import (
     classify_feedback_analysis_validation_error,
     feedback_analysis_constraints,
@@ -228,14 +234,19 @@ async def _generate(run_id: UUID) -> None:
                     name="Marketing Analyst",
                     instructions=instructions,
                     tools=[],
-                    output_type=FeedbackAnalystResult,
+                    # Preserve the actual text before any parser/schema validator
+                    # can discard an invalid response inside the SDK.
+                    output_type=None,
                 )
                 prompt = (
                     "Проанализируй замороженные данные:\n"
                     + canonical_json(snapshot)
                     + feedback_analysis_constraints(snapshot)
+                    + "\nReturn raw JSON matching this schema (no Markdown):\n"
+                    + canonical_json(FeedbackAnalystResult.model_json_schema())
                 )
                 result = None
+                receipt_id = None
                 for attempt in range(2):
                     async with factory() as session:
                         context = await _authorized_context(session, run_id)
@@ -270,6 +281,7 @@ async def _generate(run_id: UUID) -> None:
                         run.input_data = {**run.input_data, "model_request_accounting": accounting}
                         await session.commit()
                     try:
+                        receipt_id = None
                         answer = await Runner.run(
                             analyst,
                             prompt,
@@ -279,11 +291,64 @@ async def _generate(run_id: UUID) -> None:
                                 tracing_disabled=True,
                             ),
                         )
-                        result = FeedbackAnalystResult.model_validate(answer.final_output)
+                        async with factory() as evidence_session:
+                            receipt_id = await record_raw_response(
+                                evidence_session,
+                                run_id,
+                                analysis.id,
+                                run.request_count or 0,
+                                answer.final_output,
+                                provider_responses=(
+                                    answer.raw_responses
+                                    if isinstance(getattr(answer, "raw_responses", None), list)
+                                    else None
+                                ),
+                            )
+                        parsed = parse_model_response(answer.final_output)
+                        result = FeedbackAnalystResult.model_validate(parsed)
                         FeedbackService.validate_evidence(snapshot, result)
+                        verification = verify_claims(snapshot, result.numeric_claims)
+                        async with factory() as evidence_session:
+                            await record_response_validation(
+                                evidence_session,
+                                run_id,
+                                receipt_id,
+                                stage="STRUCTURED_CLAIMS",
+                                status="UNVERIFIED"
+                                if (
+                                    verification["rejected_count"]
+                                    or verification["insufficient_data_count"]
+                                )
+                                else "VALID",
+                                reasons=[
+                                    {"claim_id": item["claim_id"], **reason}
+                                    for item in verification["claims"]
+                                    for reason in item["reasons"]
+                                ],
+                                verification=verification,
+                            )
                         break
                     except (AppError, ModelBehaviorError, ValidationError) as error:
                         failure = classify_feedback_analysis_validation_error(error)
+                        async with factory() as evidence_session:
+                            if receipt_id is None:
+                                receipt_id = await record_raw_response(
+                                    evidence_session,
+                                    run_id,
+                                    analysis.id,
+                                    run.request_count or 0,
+                                    None,
+                                    response_available=False,
+                                    error_type="MODEL_BEHAVIOR_ERROR",
+                                )
+                            await record_response_validation(
+                                evidence_session,
+                                run_id,
+                                receipt_id,
+                                stage=failure.validation_stage,
+                                status="REJECTED",
+                                reasons=[{"code": failure.validation_code.value}],
+                            )
                         async with factory() as session:
                             context = await _authorized_context(session, run_id)
                             if context is None:
@@ -299,6 +364,7 @@ async def _generate(run_id: UUID) -> None:
                                 }
                             )
                             run.output_data = {
+                                **previous,
                                 "validation_failures": failures,
                                 "last_validation_code": failure.validation_code.value,
                             }
@@ -310,6 +376,27 @@ async def _generate(run_id: UUID) -> None:
                                 422,
                             ) from None
                         prompt += feedback_analysis_repair_instruction(failure)
+                    except Exception:
+                        async with factory() as evidence_session:
+                            if receipt_id is None:
+                                receipt_id = await record_raw_response(
+                                    evidence_session,
+                                    run_id,
+                                    analysis.id,
+                                    run.request_count or 0,
+                                    None,
+                                    response_available=False,
+                                    error_type="PROVIDER_ERROR",
+                                )
+                            await record_response_validation(
+                                evidence_session,
+                                run_id,
+                                receipt_id,
+                                stage="TRANSPORT",
+                                status="REJECTED",
+                                reasons=[{"code": "PROVIDER_REQUEST_FAILED"}],
+                            )
+                        raise
                 assert result is not None
             finally:
                 await client.close()
@@ -319,7 +406,9 @@ async def _generate(run_id: UUID) -> None:
                     return
                 run, task, analysis = context.run, context.task, context.analysis
                 assert analysis is not None
-                await FeedbackService(session).complete_with_result(analysis.id, run.id, result)
+                await FeedbackService(session).complete_with_result(
+                    analysis.id, run.id, result, raw_response_id=receipt_id
+                )
                 run.status = AgentRunStatus.COMPLETED
                 run.completed_at = datetime.now(UTC)
                 run.output_data = {
