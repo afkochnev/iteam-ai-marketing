@@ -1,6 +1,6 @@
 # Website Content Manager Stage A — приёмка
 
-Статус: **IN_PROGRESS**. Реализация выполняется отдельно от выпущенных PR #122–124; рабочая БД, очереди, AI-автоматика и производственный сайт не изменяются. B и C не заявляются реализованными.
+Статус: **LOCAL_CHECKS_PASSED / CI_BROWSER_REVIEW_PENDING**. Реализация выполняется отдельно от выпущенных PR #122–124; рабочая БД, очереди, AI-автоматика и производственный сайт не изменяются. B и C не заявляются реализованными.
 
 ## Контракт
 
@@ -22,5 +22,7 @@ Stage A расширяет существующий WP adapter/worker; не со
 - Populated migration regression и downgrade-lock proofs: **3 PASS** в `run-20261203T165914-f700`; полный тот промежуточный запуск содержал 58 PASS и одну позднее исправленную проверку согласования partial proposal. Миграция с тех пор не менялась. Это отдельные прогоны, а не утверждение о едином 66-case запуске.
 - Финальная узкая delta сохраняет exact `WCM_TRANSPORT_REJECTED` reason до возможного SDK exception wrapping. **7 PASS** `run-20261203T171645-dd69`, проверены immutable event и allowlist полей; full Ruff/format/mypy222 PASS `run-20261203T171558-b09a`.
 - Capability API показывает шесть workflow contracts и четыре WCM reader-а; WCM `legacy_manual_sdk_tools=[]` соответствует запрету обхода typed consent через MANUAL. Финальная совместимость API/RBAC/seed проверяется отдельно перед full suite.
+- Полный локальный backend suite `run-20261203T172657-434c`: **1921 PASS, 1 SKIP, 2 compatibility failures**. Проверка началась до последних узких исправлений. Два отказа — устаревший seed count и legacy WordPress read-selector; сохранены исходные доказательства этого запуска, он не объявляется полным PASS финального дерева.
+- После исправлений: **34 PASS** WP regressions `run-20261203T174255-294f`; **3 PASS** seed compatibility + FAILED/CANCELLED status projection `run-20261203T174510-b651`; final Ruff/format/mypy **PASS**, 222 source files, `run-20261203T174423-deaa`. Projection не меняет ledger, старый intent или право retry. Финальное дерево должно пройти полный CI; второй одинаковый локальный suite не повторялся.
 
 Финальные backend/CI/browser результаты, независимый review и manifest источников заполняются после фактического завершения. Производственная миграция, развёртывание, реальные публикации и платные запросы остаются отдельными решениями владельца.

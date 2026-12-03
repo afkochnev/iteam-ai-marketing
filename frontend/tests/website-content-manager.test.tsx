@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebsiteContentManager } from "@/components/studio/website-content-manager";
 import { WebsiteMetadataView } from "@/components/studio/website-metadata";
@@ -51,8 +51,8 @@ function prepared(overrides: Partial<WebsitePreparation> = {}) {
       gaps: [], warnings: ["Проверьте факты вручную"], limitations: ["Эффект не измерен"],
     }, ...overrides });
 }
-function article(id = "writer-v1"): ContentListItem {
-  return { id: "article-" + id, campaign_id: "campaign", content_type: "ARTICLE", title: "Статья " + id,
+function article(id = "writer-v1", itemId = "article"): ContentListItem {
+  return { id: itemId, campaign_id: "campaign", content_type: "ARTICLE", title: "Статья " + id,
     status: "APPROVED", current_version_id: id, approved_version_id: id,
     current_version_number: id === "writer-v1" ? 1 : 2, created_at: time, updated_at: time };
 }
@@ -71,7 +71,7 @@ describe("Website Content Manager Stage A", () => {
     api.list.mockResolvedValue([]);
     api.sites.mockResolvedValue([{ id: "site-snapshot", server_target_id: "test-site",
       origin: "https://site.test", snapshot_hash: "e".repeat(64), snapshot: {}, created_at: time }]);
-    sources.mockResolvedValue([article(), article("writer-v2")]);
+    sources.mockResolvedValue([article()]);
     api.get.mockResolvedValue(preparation());
     media.mockResolvedValue(new Blob(["website variant"], { type: "image/png" }));
     class PreviewURL extends URL {
@@ -180,6 +180,7 @@ describe("Website Content Manager Stage A", () => {
   });
 
   it("hands substantive edits to a new approved Writer version without approving or paying automatically", async () => {
+    sources.mockResolvedValue([article("writer-v2"), article("foreign-version", "foreign-article")]);
     const value = prepared({ status: "SUBSTANTIVE_PROPOSED", writer_revision_task_id: "writer-task" });
     (value.result!.content_change as Record<string, unknown>).classification = "SUBSTANTIVE_PROPOSED";
     (value.result!.content_change as Record<string, unknown>).requires_writer_revision = true;
@@ -190,6 +191,7 @@ describe("Website Content Manager Stage A", () => {
     await mounted([value]);
     expect(screen.getByRole("link", { name: "Открыть задачу доработки Writer" })).toHaveAttribute("href", "/tasks/writer-task");
     expect(screen.queryByRole("button", { name: "Согласовать точную подготовку" })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Новая утверждённая версия Writer")).queryByRole("option", { name: /foreign-version/ })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Новая утверждённая версия Writer"), { target: { value: "writer-v2" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать подготовку на новом согласованном источнике" }));
     await waitFor(() => expect(api.rebind).toHaveBeenCalledWith("prep-1", expect.objectContaining({
@@ -204,6 +206,38 @@ describe("Website Content Manager Stage A", () => {
     await mounted([preparation({ model: null })]);
     expect(screen.getByText(/Общая модель не настроена/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Сохранить разрешение расходов" })).not.toBeInTheDocument();
+  });
+
+  it("does not carry a selected Writer revision into a different preparation", async () => {
+    sources.mockResolvedValue([article("writer-v2"), article("other-v2", "other-article")]);
+    const first = prepared({ status: "SUBSTANTIVE_PROPOSED" });
+    const second = prepared({ id: "prep-2", status: "SUBSTANTIVE_PROPOSED", source_ref: {
+      ...source, content_item_id: "other-article", content_version_id: "other-v1",
+    } });
+    second.result!.source_ref = { ...second.source_ref };
+    for (const value of [first, second]) {
+      (value.result!.content_change as Record<string, unknown>).classification = "SUBSTANTIVE_PROPOSED";
+      (value.result!.content_change as Record<string, unknown>).requires_writer_revision = true;
+    }
+    await mounted([first, second]);
+    fireEvent.change(screen.getByLabelText("Новая утверждённая версия Writer"), { target: { value: "writer-v2" } });
+    expect(screen.getByRole("button", { name: "Создать подготовку на новом согласованном источнике" })).toBeEnabled();
+    fireEvent.click(screen.getAllByRole("button", { name: /Требуется новая версия Writer · Writer/ })[1]);
+    expect(screen.getByLabelText("Новая утверждённая версия Writer")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Создать подготовку на новом согласованном источнике" })).toBeDisabled();
+    expect(api.rebind).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed task after refresh without offering new run or paid authority", async () => {
+    const ready = preparation({ status: "READY", authorized_at: time, authorized_by: "owner", model_request_limit: 2 });
+    api.get.mockResolvedValue({ ...ready, status: "FAILED" });
+    await mounted([ready]);
+    fireEvent.click(screen.getByRole("button", { name: "Проверить существующую задачу" }));
+    await screen.findByRole("heading", { name: "Подготовка завершилась ошибкой" });
+    expect(screen.queryByRole("button", { name: "Запустить подготовку в пределах бюджета" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Сохранить разрешение расходов" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Открыть задачу подготовки" })).toHaveAttribute("href", "/tasks/task-1");
+    expect(run).not.toHaveBeenCalled(); expect(api.authorize).not.toHaveBeenCalled();
   });
 
   it("rejects a Studio read that returns a different immutable version", async () => {
@@ -247,6 +281,25 @@ describe("Website Content Manager Stage A", () => {
       catalog={{ categories: [{ id: 4, name: "Управление" }], tags: [] }} />);
     expect(screen.getByText("Управление (ID 4)")).toBeInTheDocument();
     expect(screen.getByText("ID 7 (название недоступно)")).toBeInTheDocument();
+  });
+
+  it("clears the previous media preview before a different exact image finishes loading", async () => {
+    const first = { asset_version_id: "visual-first", snapshot_hash: "f".repeat(64), alt: "Первое изображение", caption: "",
+      placement: "featured" as const, after_block_key: null };
+    const second = { ...first, asset_version_id: "visual-second", snapshot_hash: "a".repeat(64), alt: "Второе изображение" };
+    let finish!: (blob: Blob) => void;
+    media.mockResolvedValueOnce(new Blob(["first"])).mockImplementationOnce(() => new Promise<Blob>((resolve) => { finish = resolve; }));
+    vi.mocked(URL.createObjectURL).mockReturnValueOnce("blob:first").mockReturnValueOnce("blob:second");
+    const view = render(<WebsiteMetadataView campaignId="campaign" title="Статья" body="Текст" metadata={{ ...metadata, illustrations: [first] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Загрузить предпросмотр иллюстрации" }));
+    expect(await screen.findByRole("img", { name: "Первое изображение" })).toHaveAttribute("src", "blob:first");
+    view.rerender(<WebsiteMetadataView campaignId="campaign" title="Статья" body="Текст" metadata={{ ...metadata, illustrations: [second] }} />);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:first");
+    fireEvent.click(screen.getByRole("button", { name: "Загрузить предпросмотр иллюстрации" }));
+    expect(screen.queryByRole("img", { name: "Второе изображение" })).not.toBeInTheDocument();
+    await act(async () => finish(new Blob(["second"])));
+    expect(await screen.findByRole("img", { name: "Второе изображение" })).toHaveAttribute("src", "blob:second");
   });
 
   it("places an inline illustration immediately after its selected block", () => {

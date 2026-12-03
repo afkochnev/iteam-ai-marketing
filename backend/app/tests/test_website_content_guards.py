@@ -96,6 +96,29 @@ async def test_divergent_rendered_body_is_rejected_with_original_response_and_re
     assert scope.preparation.result is None and scope.preparation.writer_revision_task_id is None
 
 
+@pytest.mark.parametrize("terminal", ["FAILED", "CANCELLED"])
+async def test_task_terminal_state_is_truthful_before_a_result_without_new_retry_authority(
+    wcm_scope, terminal
+):
+    from sqlalchemy import func, select
+
+    from app.models.task import Task, TaskStatus
+    from app.models.website_content import WebsiteModelRequest
+    from app.tests.website_content_fixtures import authorize
+
+    scope = wcm_scope
+    await authorize(scope)
+    task = await scope.session.get(Task, scope.preparation.task_id)
+    task.status = TaskStatus(terminal)
+    await scope.session.commit()
+    response = await scope.service.response(scope.preparation)
+    assert response.status == terminal and response.result is None
+    assert response.model_requests_used == 0 and response.model_request_limit == 2
+    assert await scope.session.scalar(select(func.count()).select_from(WebsiteModelRequest)) == 0
+    await scope.session.refresh(scope.preparation)
+    assert scope.preparation.status == "READY"  # Projection preserves immutable origin/history.
+
+
 @pytest.mark.parametrize("field", ["preparation", "version", "studio"])
 async def test_approval_is_bound_to_all_three_exact_identities(wcm_scope, field):
     scope = wcm_scope

@@ -71,6 +71,9 @@ class WebsitePreparationService:
         )
         task = await self.session.get(Task, row.task_id, populate_existing=True)
         assert budget is not None and task is not None
+        status = "RUNNING" if task.status is TaskStatus.IN_PROGRESS else row.status
+        if row.result is None and task.status in {TaskStatus.FAILED, TaskStatus.CANCELLED}:
+            status = task.status.value
         return WebsitePreparationResponse(
             id=row.id,
             task_id=row.task_id,
@@ -85,7 +88,7 @@ class WebsitePreparationService:
             source_snapshot=row.input_snapshot["source"],
             parent_preparation_id=row.parent_preparation_id,
             model=budget.model,
-            status="RUNNING" if task.status is TaskStatus.IN_PROGRESS else row.status,
+            status=status,
             model_request_limit=budget.model_request_limit,
             model_requests_used=budget.model_requests_used,
             tool_calls_used=budget.tool_calls_used,

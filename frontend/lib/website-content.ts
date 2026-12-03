@@ -182,4 +182,5 @@ export const WEBSITE_PREPARATION_LABELS: Record<string, string> = {
   PREPARED: "Подготовлена для рассмотрения", SUBSTANTIVE_PROPOSED: "Требуется новая версия Writer",
   INSUFFICIENT_SOURCE: "Недостаточно исходных данных", APPROVED: "Подготовка согласована",
   CANCELLED: "Отменена", SUPERSEDED: "Заменена новой подготовкой",
+  FAILED: "Подготовка завершилась ошибкой",
 };

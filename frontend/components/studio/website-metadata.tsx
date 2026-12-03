@@ -81,7 +81,7 @@ export function WebsiteMetadataView({ metadata, title, body, campaignId, catalog
       <dt>Рубрики</dt><dd>{taxonomy(metadata.category_ids, "categories")}</dd>
       <dt>Теги</dt><dd>{taxonomy(metadata.tag_ids, "tags")}</dd>
     </dl>
-    {metadata.illustrations.filter((media) => media.placement === "featured").map((media, index) => <WebsiteIllustration key={`featured:${index}`} campaignId={campaignId} media={media} />)}
+    {metadata.illustrations.filter((media) => media.placement === "featured").map((media, index) => <WebsiteIllustration key={`${campaignId}:${media.asset_version_id}:${media.snapshot_hash}:featured:${index}`} campaignId={campaignId} media={media} />)}
     <details>
       <summary>Предпросмотр оформления</summary>
       <article className="card studio-article-text">
@@ -91,7 +91,7 @@ export function WebsiteMetadataView({ metadata, title, body, campaignId, catalog
           const rendered = block.kind === "heading" ? (block.level === 2 ? <h2>{content}</h2> : block.level === 3 ? <h3>{content}</h3> : <h4>{content}</h4>) :
             block.kind === "list" ? <ul>{block.items.map((item, index) => <li key={index}><LinkedText text={item} blockKey={block.key} links={metadata.internal_links} /></li>)}</ul> : <p>{content}</p>;
           return <Fragment key={block.key}>{rendered}{metadata.illustrations.filter((media) => media.placement === "inline" && media.after_block_key === block.key)
-            .map((media, index) => <WebsiteIllustration key={`${media.asset_version_id}:${index}`} campaignId={campaignId} media={media} />)}</Fragment>;
+            .map((media, index) => <WebsiteIllustration key={`${campaignId}:${media.asset_version_id}:${media.snapshot_hash}:inline:${index}`} campaignId={campaignId} media={media} />)}</Fragment>;
         })}
         {metadata.cta && <p>{ctaUrl ? <a href={ctaUrl} target="_blank" rel="noopener noreferrer">{metadata.cta.text}</a> : metadata.cta.text}</p>}
       </article>

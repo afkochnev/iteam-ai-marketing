@@ -32,7 +32,7 @@ export function WebsiteContentManager({ campaignId }: { campaignId: string }) {
   const [sourceId, setSourceId] = useState("");
   const [siteId, setSiteId] = useState("");
   const [brief, setBrief] = useState("");
-  const [newSourceId, setNewSourceId] = useState("");
+  const [newSource, setNewSource] = useState<{ preparationId: string; versionId: string }>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -77,6 +77,10 @@ export function WebsiteContentManager({ campaignId }: { campaignId: string }) {
   }, [refresh]);
 
   const preparation = preparations.find((item) => item.id === selectedId);
+  const eligibleSources = preparation ? articles.filter((item) => item.id === preparation.source_ref.content_item_id &&
+    item.current_version_id !== preparation.source_ref.content_version_id) : [];
+  const newSourceId = newSource?.preparationId === preparation?.id &&
+    eligibleSources.some((item) => item.current_version_id === newSource?.versionId) ? newSource!.versionId : "";
   const result = preparation ? readWebsiteResult(preparation) : null;
   const selectedKey = preparation ? identity(preparation) : "";
   const selectedVersion = version?.key === selectedKey ? version.value : undefined;
@@ -156,7 +160,7 @@ export function WebsiteContentManager({ campaignId }: { campaignId: string }) {
   }
   function rebind() {
     if (!preparation || preparation.status !== "SUBSTANTIVE_PROPOSED" || !hash(preparation.preparation_hash) ||
-        !newSourceId || newSourceId === preparation.source_ref.content_version_id) return;
+        !newSourceId || !eligibleSources.some((item) => item.current_version_id === newSourceId)) return;
     void act(async () => {
       upsert(await websiteContentApi.rebind(preparation.id, {
         new_source_content_version_id: newSourceId, expected_preparation_hash: preparation.preparation_hash!,
@@ -275,8 +279,8 @@ export function WebsiteContentManager({ campaignId }: { campaignId: string }) {
         {preparation.status === "SUBSTANTIVE_PROPOSED" && <fieldset disabled={locked}><legend>Содержательные изменения: решение Writer</legend>
           <p>Эта подготовка не допускается к размещению. Изменения должны войти в новую точную версию Writer и получить новое согласование; после этого создаётся отдельная подготовка.</p>
           {preparation.writer_revision_task_id && <p><Link href={`/tasks/${encodeURIComponent(preparation.writer_revision_task_id)}`}>Открыть задачу доработки Writer</Link></p>}
-          <label>Новая утверждённая версия Writer<select value={newSourceId} onChange={(event) => setNewSourceId(event.target.value)}><option value="">Выберите новую версию</option>
-            {articles.filter((item) => item.current_version_id !== preparation.source_ref.content_version_id).map((item) => <option key={item.id} value={item.current_version_id!}>{item.title} · v{item.current_version_number}</option>)}</select></label>
+          <label>Новая утверждённая версия Writer<select value={newSourceId} onChange={(event) => setNewSource({ preparationId: preparation.id, versionId: event.target.value })}><option value="">Выберите новую версию</option>
+            {eligibleSources.map((item) => <option key={item.id} value={item.current_version_id!}>{item.title} · v{item.current_version_number}</option>)}</select></label>
           <button type="button" disabled={!newSourceId || !hash(preparation.preparation_hash)} onClick={rebind}>Создать подготовку на новом согласованном источнике</button>
         </fieldset>}
       </>}

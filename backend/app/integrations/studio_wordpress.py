@@ -12,11 +12,12 @@ from app.schemas.website_metadata import WebsiteMetadata
 # An approved article may contain 100,000 characters. WordPress can escape each
 # non-BMP character as 12 bytes, and a slug lookup can return up to two posts.
 MAX_RESPONSE_BYTES = 3_000_000
-POST_FIELDS = (
-    "id,type,status,slug,author,title.raw,content.raw,featured_media,link,"
-    "excerpt.raw,categories,tags,meta"
+POST_FIELDS = "id,type,status,slug,author,title.raw,content.raw,featured_media,link"
+IMAGE_FIELDS = "id,type,slug,mime_type,author,post,alt_text,source_url"
+PREPARED_POST_FIELDS = (
+    POST_FIELDS + ",excerpt.raw,categories,tags,meta._yoast_wpseo_title,meta._yoast_wpseo_metadesc"
 )
-IMAGE_FIELDS = "id,type,slug,mime_type,author,post,alt_text,source_url,caption.raw"
+PREPARED_IMAGE_FIELDS = IMAGE_FIELDS + ",caption.raw"
 WEBSITE_META_FIELDS = ("_yoast_wpseo_title", "_yoast_wpseo_metadesc")
 WEBSITE_WORKER_FIELDS = (
     "title",
@@ -107,6 +108,14 @@ class WordPressPost:
     media_receipts: list[dict[str, Any]] | None = None
 
 
+def _post_fields(article: WordPressArticle) -> str:
+    return PREPARED_POST_FIELDS if article.website is not None else POST_FIELDS
+
+
+def _image_fields(image: WordPressImage) -> str:
+    return PREPARED_IMAGE_FIELDS if image.caption is not None else IMAGE_FIELDS
+
+
 def _raw(field: object) -> object:
     return field.get("raw") if isinstance(field, dict) else None
 
@@ -143,7 +152,7 @@ class WordPressStudioClient:
         result = await self._request(
             "POST",
             "/posts",
-            fields=POST_FIELDS,
+            fields=_post_fields(article),
             json={
                 "slug": article.slug,
                 "title": article.title,
@@ -155,13 +164,15 @@ class WordPressStudioClient:
         return self._post(result, article, "draft", media_id=0)
 
     async def find_draft(self, article: WordPressArticle) -> WordPressPost | None:
-        candidate = await self._find_one("/posts", article.slug, "draft,publish", POST_FIELDS)
+        candidate = await self._find_one(
+            "/posts", article.slug, "draft,publish", _post_fields(article)
+        )
         if candidate is None:
             return None
         return self._post(candidate, article, "draft", media_id=0)
 
     async def read_draft(self, article: WordPressArticle, post_id: int) -> None:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         self._post(result, article, "draft", id=post_id, media_id=0)
 
     async def upload_image(self, image: WordPressImage, post_id: int, content: bytes) -> int:
@@ -179,7 +190,7 @@ class WordPressStudioClient:
         result = await self._request(
             "POST",
             "/media",
-            fields=IMAGE_FIELDS,
+            fields=_image_fields(image),
             data={
                 "slug": image.slug,
                 "post": str(post_id),
@@ -191,18 +202,18 @@ class WordPressStudioClient:
         return await self._image(result, image, post_id)
 
     async def find_image(self, image: WordPressImage, post_id: int) -> int | None:
-        candidate = await self._find_one("/media", image.slug, "inherit", IMAGE_FIELDS)
+        candidate = await self._find_one("/media", image.slug, "inherit", _image_fields(image))
         if candidate is None:
             return None
         return await self._image(candidate, image, post_id)
 
     async def verify_image(self, image: WordPressImage, post_id: int, media_id: int) -> None:
-        result = await self._request("GET", f"/media/{media_id}", fields=IMAGE_FIELDS)
+        result = await self._request("GET", f"/media/{media_id}", fields=_image_fields(image))
         if await self._image(result, image, post_id) != media_id:
             raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
 
     async def verified_image_url(self, image: WordPressImage, post_id: int, media_id: int) -> str:
-        result = await self._request("GET", f"/media/{media_id}", fields=IMAGE_FIELDS)
+        result = await self._request("GET", f"/media/{media_id}", fields=_image_fields(image))
         if await self._image(result, image, post_id) != media_id:
             raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
         url = result["source_url"]
@@ -217,7 +228,7 @@ class WordPressStudioClient:
         result = await self._request(
             "POST",
             f"/posts/{post_id}",
-            fields=POST_FIELDS,
+            fields=_post_fields(article),
             json={
                 "status": "publish",
                 "slug": article.slug,
@@ -239,7 +250,7 @@ class WordPressStudioClient:
         *,
         draft_article: WordPressArticle | None = None,
     ) -> WordPressPost | None:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         if isinstance(result, dict) and result.get("status") == "draft":
             self._post(result, draft_article or article, "draft", id=post_id, media_id=0)
             return None
@@ -291,7 +302,7 @@ class WordPressStudioClient:
     async def read_published(
         self, article: WordPressArticle, post_id: int, media_id: int, expected_url: str
     ) -> WordPressPost:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         return self._post(
             result, article, "publish", id=post_id, media_id=media_id, expected_url=expected_url
         )
@@ -312,7 +323,7 @@ class WordPressStudioClient:
         result = await self._request(
             "POST",
             f"/posts/{post_id}",
-            fields=POST_FIELDS,
+            fields=_post_fields(replacement),
             json={
                 "title": replacement.title,
                 "content": replacement.html,
@@ -376,7 +387,11 @@ class WordPressStudioClient:
     ) -> WordPressPost | None:
         if previous.slug != replacement.slug:
             raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request(
+            "GET",
+            f"/posts/{post_id}",
+            fields=_post_fields(previous if previous.website is not None else replacement),
+        )
         try:
             return self._post(
                 result,

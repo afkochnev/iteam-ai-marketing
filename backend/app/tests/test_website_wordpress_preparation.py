@@ -149,6 +149,9 @@ async def test_draft_writes_only_supported_fields_and_checks_exact_readback() ->
     def transport(request: httpx.Request) -> httpx.Response:
         if request.method == "OPTIONS":
             return httpx.Response(200, json=schema())
+        fields = set(request.url.params["_fields"].split(","))
+        assert "meta" not in fields
+        assert {"meta._yoast_wpseo_title", "meta._yoast_wpseo_metadesc"} <= fields
         payload = json.loads(request.content)
         writes.append(payload)
         assert set(payload) == {
