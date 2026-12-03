@@ -144,7 +144,10 @@ async def test_inline_only_first_asset_fallback_enqueues_image_before_publish(
             assert (
                 self.uploaded and featured_id == 0
             )  # Fallback pointer does not invent featured media.
-            assert '<img src="' + site.origin + '/inline.webp" alt="Inline alt">' in value.html
+            assert (
+                '<img src="' + site.origin + '/inline.webp" alt="Inline alt" '
+                'style="max-width:100%;height:auto">'
+            ) in value.html
             assert "<figcaption>Inline caption</figcaption>" in value.html
             self.calls.append("publish")
             return WordPressPost(17, site.origin + "/inline-post/")

@@ -98,7 +98,12 @@ def render_prepared_body(
             if image.placement != "inline" or image.after_block_key != block.key:
                 continue
             url = media_urls.get(str(image.asset_version_id))
-            image_tag = f'<img src="{safe_url(url)}" alt="{escape(image.alt)}">' if url else ""
+            image_tag = (
+                f'<img src="{safe_url(url)}" alt="{escape(image.alt)}" '
+                'style="max-width:100%;height:auto">'
+                if url
+                else ""
+            )
             caption = f"<figcaption>{escape(image.caption)}</figcaption>" if image.caption else ""
             parts.append(f"<figure>{image_tag}{caption}</figure>")
     if metadata.cta:
