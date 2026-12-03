@@ -387,7 +387,32 @@ export const optimizationApi = {
 export type ExperimentMetric = "VIEWS" | "IMPRESSIONS" | "REACTIONS" | "LIKES" | "COMMENTS" | "SHARES" | "CLICKS" | "SUBSCRIBERS";
 export interface OptimizationExperimentSpec { hypothesis: string; proposed_change: string; success_metric: ExperimentMetric; minimum_observation_requirement: string | null; }
 export interface ExperimentConfiguration { baseline_start: string; baseline_end: string; experiment_start: string; experiment_end: string; baseline_publication_ids: string[]; experiment_publication_ids: string[]; hypothesis_version_id?: string | null; }
+export type ExperimentOutcome = "MET" | "NOT_MET" | "INSUFFICIENT_DATA";
+export interface ExperimentEvaluationCriteria {
+  version: 1; method: "SINGLE_CHANNEL_FIXED_AGE_MEAN_V1";
+  target_age_seconds: number; tolerance_seconds: number;
+  min_baseline_publications: number; min_experiment_publications: number;
+  success: {basis: "ABSOLUTE_DELTA" | "PERCENT_DELTA"; operator: "GTE" | "LTE"; threshold: string};
+}
+export interface ExperimentEvaluationPlan { id: string; revision: number; criteria: ExperimentEvaluationCriteria; plan_snapshot: Record<string, unknown>; plan_hash: string; created_by: string; created_at: string; }
+export interface ExperimentEvaluationGroup { eligible_count: number; measured_count: number; mean: string | null; observations: Array<Record<string, unknown>>; }
+export interface ExperimentEvaluationResult {
+  version: number;
+  outcome: ExperimentOutcome; causal_effect_status: "NOT_ESTABLISHED"; method: string;
+  plan_id: string; plan_hash: string; evaluated_at: string; measurement_deadline: string;
+  groups: {BASELINE: ExperimentEvaluationGroup; EXPERIMENT: ExperimentEvaluationGroup};
+  absolute_delta: string | null; percent_delta: string | null; criterion_value: string | null; threshold: string;
+  reasons: Array<{code: string; message: string; publication_id?: string; role?: string}>;
+  source_ids: string[]; input_digest: string; result_digest: string;
+}
+export interface ExperimentEvaluationApproval { plan_id: string; plan_hash: string; approved_by: string; approved_at: string; measurement_deadline: string; baseline_evidence: Record<string, unknown>; }
+export interface ExperimentApprovalRequest { expected_plan_id: string; expected_plan_hash: string; attests_hypothesis_criterion: true; }
 export interface MarketingExperiment extends OptimizationExperimentSpec {
+  evaluation_plans?: ExperimentEvaluationPlan[];
+  evaluation_approval?: ExperimentEvaluationApproval | null;
+  evaluation_result?: ExperimentEvaluationResult | null;
+  evaluation_outcome?: ExperimentOutcome | null;
+  evaluation_status?: "LEGACY_UNASSESSED" | "PLAN_REQUIRED" | "PLANNED" | "APPROVED" | "EVALUATED";
   hypothesis_version_id?: string | null;
   id: string; campaign_id: string; source_optimization_action_id: string; proposal_id: string; feedback_analysis_id: string;
   baseline_start: string; baseline_end: string; experiment_start: string; experiment_end: string;
@@ -400,7 +425,8 @@ export const experimentsApi = {
   list: (campaignId: string) => request<MarketingExperiment[]>(`/campaigns/${campaignId}/experiments`),
   get: (id: string) => request<MarketingExperiment>(`/experiments/${id}`),
   create: (campaignId: string, source_optimization_action_id: string, config: ExperimentConfiguration) => request<MarketingExperiment>(`/campaigns/${campaignId}/experiments`, {method: "POST", body: JSON.stringify({...config, source_optimization_action_id})}),
-  approve: (id: string) => request<MarketingExperiment>(`/experiments/${id}/approve`, {method: "POST"}),
+  plan: (id: string, expected_revision: number, criteria: ExperimentEvaluationCriteria, comment: string) => request<MarketingExperiment>(`/experiments/${id}/evaluation-plans`, {method: "POST", body: JSON.stringify({expected_revision, criteria, comment})}),
+  approve: (id: string, approval: ExperimentApprovalRequest) => request<MarketingExperiment>(`/experiments/${id}/approve`, {method: "POST", body: JSON.stringify(approval)}),
   cancel: (id: string) => request<MarketingExperiment>(`/experiments/${id}/cancel`, {method: "POST"}),
 };
 

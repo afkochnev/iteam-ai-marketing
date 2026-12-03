@@ -176,6 +176,12 @@ def main() -> int:
             environment[f"ITEAM_E2E_CLAIMS_{key}"] = fixture[f"claims_{key.lower()}"]
         environment["ITEAM_E2E_CLAIMS_RAW_SHA256"] = fixture["claims_raw_response_sha256"]
         environment["ITEAM_E2E_CLAIMS_RECEIPT_ID"] = fixture["claims_raw_receipt_id"]
+        environment["ITEAM_E2E_EVALUATION_CAMPAIGN_ID"] = fixture["evaluation_campaign_id"]
+        for outcome in ("MET", "NOT_MET", "INSUFFICIENT_DATA"):
+            environment[f"ITEAM_E2E_EVALUATION_{outcome}_ID"] = fixture[
+                "evaluation_experiment_ids"
+            ][outcome]
+        environment["ITEAM_E2E_EVALUATION_LEGACY_ID"] = fixture["evaluation_legacy_id"]
         run(["npm", "run", "build"], ROOT / "frontend", "frontend-build")
         start(
             [
@@ -228,6 +234,20 @@ def main() -> int:
             or not claims["free_prose_unverified"]
         ):
             raise RuntimeError("BROWSER_CI_CLAIMS_ACCEPTANCE_NOT_PASS")
+        evaluation = json.loads(
+            (OUTPUT / "results/experiment-evaluation.json").read_text(encoding="utf-8")
+        )
+        if (
+            evaluation["status"] != "PASS"
+            or evaluation["forbidden_requests"]
+            or evaluation["model_requests"] != 0
+            or evaluation["external_publications"] != 0
+            or evaluation["allowed_mutations"] != 0
+            or evaluation["api_response_mocks"] != 0
+            or not evaluation["approved_criteria_baseline_and_results_unchanged"]
+            or not evaluation["legacy_unchanged"]
+        ):
+            raise RuntimeError("BROWSER_CI_EXPERIMENT_EVALUATION_NOT_PASS")
         summary.update(
             status="PASS",
             browser_acceptance=rendered["status"],
@@ -237,6 +257,7 @@ def main() -> int:
             # regression's bounded JSON so no workflow upload guard is widened.
             analysis_freshness=freshness,
             analysis_claims=claims,
+            experiment_evaluation=evaluation,
         )
         return 0
     except Exception as error:

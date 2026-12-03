@@ -1,5 +1,15 @@
 ﻿# Актуальность анализа: продуктовый контракт v1 (#112)
 
+## Расширение #114: формальная оценка экспериментов
+
+Interpretation contract `marketing-analysis-context-v3-experiment-evaluation`
+замораживает все immutable версии плана оценки, точное согласование и baseline,
+а также формальный результат, включая планы DRAFT. Их изменение даёт причину
+`EXPERIMENTS_CHANGED`. Предыдущие контракты получают UNKNOWN без backfill и
+автоматического обращения к модели. Исторические отчёты, согласования,
+evidence identity и gates явного согласия на расходы сохраняются.
+Подробности: [контракт оценки экспериментов](experiment-evaluation-contract.md).
+
 ## Приёмка и границы
 
 Выпуск #113 сохраняет canonical context algorithm v1 и evidence identity, добавляет замороженный `claim_catalog` version/digest и повышает interpretation contract до `marketing-analysis-context-v2-structured-claims`. Старый interpretation contract получает UNKNOWN без backfill; подробности в [контракте проверяемых утверждений](analysis-claim-verification-contract.md). Сама смена контракта не запускает модель и не меняет историческое review.

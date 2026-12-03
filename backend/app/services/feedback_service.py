@@ -281,6 +281,7 @@ class FeedbackService:
                 ],
                 "kpi_evaluations": kpi_evaluations,
                 "completed_experiments": completed_experiments,
+                "experiment_evaluations": await context.experiment_evaluations(campaign_id),
                 "completed_experiment_ids": [row["experiment_id"] for row in completed_experiments],
                 "published_content": await context.content(versions),
                 "knowledge_context": await context.knowledge(

@@ -131,6 +131,365 @@ def claims_fixture_guard() -> None:
         raise RuntimeError("CLAIMS_FIXTURE_EXTERNAL_CAPABILITIES_FORBIDDEN")
 
 
+def evaluation_fixture_guard() -> None:
+    """Separate #114 scope; the reviewed #113 namespace remains unchanged."""
+    require_plain_database_urls()
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        guard()
+        return
+    token = os.environ.get("ITEAM_E2E_OWNED_LAB_TOKEN", "")
+    database = make_url(os.environ.get("DATABASE_URL", ""))
+    redis = urlsplit(os.environ.get("REDIS_URL", ""))
+    if not (
+        re.fullmatch(r"analysis_114_[0-9a-f]{12}", token)
+        and os.environ.get("ITEAM_E2E_OWNED_LAB_DISPOSABLE") == "1"
+        and os.environ.get("APP_ENV") == "test"
+        and database.drivername == "postgresql+asyncpg"
+        and database.host == f"iteam_{token}_postgres"
+        and database.port == 5432
+        and database.database == f"iteam_{token}_browser_test"
+        and database.username == "analysis_test"
+        and redis.scheme == "redis"
+        and redis.hostname == f"iteam_{token}_redis"
+        and redis.port == 6379
+        and redis.path == "/1"
+        and os.environ.get("AI_AUTOMATION_ENABLED", "false") == "false"
+        and not os.environ.get("WORKER_ROLE")
+        and not os.environ.get("SCHEDULER_ROLE")
+    ):
+        raise RuntimeError("EXACT_OWNED_EVALUATION_BROWSER_DATABASE_REQUIRED")
+    forbidden = (
+        "OPENAI_API_KEY",
+        "OPENAI_VECTOR_STORE_ID",
+        "VK_ACCESS_TOKEN",
+        "VK_CREDENTIALS_FILE",
+        "TELEGRAM_BOT_TOKEN",
+        "VK_METRICS_ACCESS_TOKEN",
+        "TELEGRAM_METRICS_SESSION",
+        "STUDIO_WORDPRESS_URL",
+        "STUDIO_WORDPRESS_PRODUCTION_CREDENTIALS_FILE",
+    )
+    enabled = (
+        "TELEGRAM_PUBLISHING_ENABLED",
+        "VK_PUBLISHING_ENABLED",
+        "TELEGRAM_METRICS_ENABLED",
+        "VK_METRICS_ENABLED",
+        "METRICS_SYNC_ENABLED",
+        "STUDIO_WORDPRESS_PRODUCTION_ENABLED",
+        "STUDIO_WEBSITE_SANDBOX_ENABLED",
+    )
+    if any(os.environ.get(key) for key in forbidden) or any(
+        os.environ.get(key, "false") != "false" for key in enabled
+    ):
+        raise RuntimeError("EVALUATION_FIXTURE_EXTERNAL_CAPABILITIES_FORBIDDEN")
+
+
+async def seed_evaluation_fixture(session, owner, analyst, now: datetime) -> dict:
+    """Replay historical fixture clocks through actual plan/approval/evaluation services."""
+    from sqlalchemy import select
+
+    from app.models.campaign import Campaign
+    from app.models.content import ContentItem, ContentVersion
+    from app.models.marketing_experiment import (
+        MarketingExperiment,
+        MarketingExperimentPublication,
+    )
+    from app.models.marketing_feedback import MarketingFeedbackAnalysis
+    from app.models.optimization import CampaignOptimizationAction, CampaignOptimizationProposal
+    from app.models.publication import Publication
+    from app.models.publication_metrics import PublicationMetricsSnapshot
+    from app.models.task import Task
+    from app.models.user import User
+    from app.schemas.experiment import ExperimentApproveRequest, ExperimentEvaluationPlanCreate
+    from app.services.experiment_service import ExperimentService
+
+    evaluation_fixture_guard()
+    name = "CI isolated formal experiment evaluation — no provider execution"
+    if await session.scalar(select(Campaign.id).where(Campaign.name == name)):
+        raise RuntimeError("EVALUATION_FIXTURE_ALREADY_EXISTS_PRESERVE_ITS_HISTORY")
+    campaign = Campaign(
+        name=name,
+        goal="Проверить формальные критерии без вывода о причинном эффекте.",
+        description="Deterministic historical replay; no real publication, AI or owner decision.",
+        status="ACTIVE",
+        strategy_version=1,
+        strategy={"fixture": "experiment-evaluation-114"},
+        created_by=owner.id,
+        created_at=now - timedelta(days=10),
+    )
+    session.add(campaign)
+    await session.flush()
+    source_task = Task(
+        campaign_id=campaign.id,
+        task_type="MANUAL",
+        status="COMPLETED",
+        priority="NORMAL",
+        title="Synthetic evaluation sources; never execute",
+        assigned_agent_id=analyst.id,
+        input_data={"fixture": True},
+        output_data={"fixture": True},
+        created_at=now - timedelta(days=10),
+    )
+    session.add(source_task)
+    await session.flush()
+    approval_clock = now - timedelta(days=4, hours=12)
+    final_clock = now - timedelta(hours=12)
+    cases = {}
+    for label, experimental_views in (
+        ("MET", (150, 150)),
+        ("NOT_MET", (110, 110)),
+        ("INSUFFICIENT_DATA", (150, None)),
+        ("LEGACY", (150, 150)),
+    ):
+        source = MarketingFeedbackAnalysis(
+            campaign_id=campaign.id,
+            status="ACCEPTED",
+            strategy_version=1,
+            summary=f"Synthetic stored source for {label}; not a model response.",
+            input_snapshot={"fixture_type": "DETERMINISTIC_NOT_REAL_MODEL", "case": label},
+            findings=[],
+            recommendations=[],
+            experiment_ideas=[],
+            interpretations=[],
+            limitations=["Synthetic stored provenance only."],
+            evidence_fingerprint=hashlib.sha256(f"evaluation-ci-{label}".encode()).hexdigest(),
+            generated_at=now - timedelta(days=9),
+            reviewed_at=now - timedelta(days=9),
+            reviewed_by_user_id=owner.id,
+            created_at=now - timedelta(days=9),
+        )
+        session.add(source)
+        await session.flush()
+        proposal = CampaignOptimizationProposal(
+            campaign_id=campaign.id,
+            feedback_analysis_id=source.id,
+            strategy_version=1,
+            status="APPLIED",
+            summary="Synthetic stored experiment source; no application command.",
+            reviewed_by_user_id=owner.id,
+            reviewed_at=now - timedelta(days=9),
+        )
+        session.add(proposal)
+        await session.flush()
+        spec = {
+            "hypothesis": f"Synthetic {label}: evaluate a fixed descriptive criterion",
+            "proposed_change": "Synthetic fixture cohort; causal effect is not established.",
+            "success_metric": "VIEWS",
+            "minimum_observation_requirement": "Owner-defined minimum2.",
+        }
+        action = CampaignOptimizationAction(
+            proposal_id=proposal.id,
+            position=1,
+            type="EXPERIMENT",
+            target_entity_type="CAMPAIGN",
+            target_entity_id=campaign.id,
+            reason="Synthetic already-stored action.",
+            expected_effect="No causal promise.",
+            priority="HIGH",
+            evidence_refs=[],
+            status="APPLIED",
+            experiment_spec=spec,
+            source_recommendation_index=0,
+            applied_by_user_id=owner.id,
+            applied_at=now - timedelta(days=9),
+        )
+        session.add(action)
+        await session.flush()
+        experiment = MarketingExperiment(
+            campaign_id=campaign.id,
+            source_optimization_action_id=action.id,
+            **spec,
+            baseline_start=now - timedelta(days=8),
+            baseline_end=now - timedelta(days=5),
+            experiment_start=now - timedelta(days=4),
+            experiment_end=now - timedelta(days=1),
+            status="COMPLETED" if label == "LEGACY" else "DRAFT",
+            result_summary="Legacy synthetic result: preserve without formal reassessment."
+            if label == "LEGACY"
+            else None,
+            result_data={"deterministic_fixture": True, "legacy_marker": "unchanged"}
+            if label == "LEGACY"
+            else {},
+            limitations=["Synthetic fixture; no causal evidence."],
+            created_by_user_id=owner.id,
+            created_at=now - timedelta(days=9),
+            approved_by_user_id=owner.id if label == "LEGACY" else None,
+            approved_at=approval_clock if label == "LEGACY" else None,
+        )
+        session.add(experiment)
+        await session.flush()
+        memberships = []
+        for index, (role, days, value) in enumerate(
+            (
+                ("BASELINE", 7, 100),
+                ("BASELINE", 6, 100),
+                ("EXPERIMENT", 3, experimental_views[0]),
+                ("EXPERIMENT", 2, experimental_views[1]),
+            )
+        ):
+            item = ContentItem(
+                campaign_id=campaign.id,
+                source_task_id=source_task.id,
+                content_type="SOCIAL_POST",
+                title=f"Synthetic {label} {role} {index}",
+                status="APPROVED",
+                author_agent_id=analyst.id,
+                channel="VK",
+                metadata_={"deterministic_ci_fixture": True},
+            )
+            session.add(item)
+            await session.flush()
+            version = ContentVersion(
+                content_item_id=item.id,
+                version_number=1,
+                content="Синтетический источник, без внешней публикации.",
+                structured_content={"fixture": True},
+                created_by_user_id=owner.id,
+            )
+            session.add(version)
+            await session.flush()
+            item.current_version_id = version.id
+            published = now - timedelta(days=days)
+            publication = Publication(
+                campaign_id=campaign.id,
+                content_item_id=item.id,
+                content_version_id=version.id,
+                channel="VK",
+                status="PUBLISHED" if role == "BASELINE" or label == "LEGACY" else "SCHEDULED",
+                published_at=published if role == "BASELINE" or label == "LEGACY" else None,
+                scheduled_at=published if role == "EXPERIMENT" else None,
+                external_id=f"offline-evaluation-{label}-{index}"
+                if role == "BASELINE" or label == "LEGACY"
+                else None,
+                created_at=now - timedelta(days=9),
+            )
+            session.add(publication)
+            await session.flush()
+            session.add(
+                MarketingExperimentPublication(
+                    experiment_id=experiment.id,
+                    publication_id=publication.id,
+                    content_version_id=version.id,
+                    role=role,
+                )
+            )
+            memberships.append(
+                {"id": publication.id, "role": role, "published": published, "value": value}
+            )
+            if role == "BASELINE" or label == "LEGACY":
+                observed = published + timedelta(hours=1)
+                session.add(
+                    PublicationMetricsSnapshot(
+                        publication_id=publication.id,
+                        channel="VK",
+                        source="MANUAL",
+                        provider=None,
+                        observed_at=observed,
+                        created_at=observed + timedelta(seconds=1),
+                        views=value,
+                        metadata_={"deterministic_ci_fixture": True},
+                    )
+                )
+        cases[label] = {
+            "experiment_id": experiment.id,
+            "source_analysis_id": source.id,
+            "members": memberships,
+        }
+    await session.commit()
+    session.expunge_all()
+    actor = await session.get(User, owner.id)
+    assert actor is not None
+    service = ExperimentService(session)
+    original_legacy = (
+        await service.response(await service.get(cases["LEGACY"]["experiment_id"]))
+    ).model_dump(mode="json")
+    for label in ("MET", "NOT_MET", "INSUFFICIENT_DATA"):
+        identifier = cases[label]["experiment_id"]
+        for revision, threshold, hours in ((0, "99", 20), (1, "25", 18)):
+            await service.create_evaluation_plan(
+                identifier,
+                actor,
+                ExperimentEvaluationPlanCreate(
+                    expected_revision=revision,
+                    criteria={
+                        "version": 1,
+                        "method": "SINGLE_CHANNEL_FIXED_AGE_MEAN_V1",
+                        "target_age_seconds": 3600,
+                        "tolerance_seconds": 60,
+                        "min_baseline_publications": 2,
+                        "min_experiment_publications": 2,
+                        "success": {
+                            "basis": "PERCENT_DELTA",
+                            "operator": "GTE",
+                            "threshold": threshold,
+                        },
+                    },
+                    comment="Synthetic explicit criterion revision; no owner workflow action.",
+                ),
+                now=now - timedelta(days=4, hours=hours),
+            )
+        planned = await service.response(await service.get(identifier))
+        plan = max(planned.evaluation_plans, key=lambda row: row.revision)
+        approved = await service.approve(
+            identifier,
+            actor,
+            ExperimentApproveRequest(
+                expected_plan_id=plan.id,
+                expected_plan_hash=plan.plan_hash,
+                attests_hypothesis_criterion=True,
+            ),
+            now=approval_clock,
+        )
+        assert approved.evaluation_approval is not None
+        cases[label]["approved_baseline"] = approved.evaluation_approval.baseline_evidence
+        for member in cases[label]["members"]:
+            if member["role"] != "EXPERIMENT":
+                continue
+            publication = await session.get(Publication, member["id"])
+            assert publication is not None
+            publication.status = "PUBLISHED"
+            publication.published_at = member["published"]
+            publication.external_id = f"offline-evaluation-completed-{publication.id}"
+            observed = member["published"] + timedelta(hours=1)
+            session.add(
+                PublicationMetricsSnapshot(
+                    publication_id=publication.id,
+                    channel="VK",
+                    source="MANUAL",
+                    provider=None,
+                    observed_at=observed,
+                    created_at=observed + timedelta(seconds=1),
+                    views=member["value"],
+                    metadata_={"deterministic_ci_fixture": True},
+                )
+            )
+        await session.commit()
+    await service.advance(now=final_clock)
+    values = {}
+    for label in ("MET", "NOT_MET", "INSUFFICIENT_DATA"):
+        response = await service.response(await service.get(cases[label]["experiment_id"]))
+        assert response.status.value == "COMPLETED" and response.evaluation_outcome == label
+        assert response.evaluation_status == "EVALUATED"
+        assert response.evaluation_approval.baseline_evidence == cases[label]["approved_baseline"]
+        assert response.evaluation_result["causal_effect_status"] == "NOT_ESTABLISHED"
+        values[label] = str(response.id)
+    legacy = (
+        await service.response(await service.get(cases["LEGACY"]["experiment_id"]))
+    ).model_dump(mode="json")
+    assert legacy == original_legacy and legacy["evaluation_status"] == "LEGACY_UNASSESSED"
+    return {
+        "evaluation_campaign_id": str(campaign.id),
+        "evaluation_experiment_ids": values,
+        "evaluation_legacy_id": str(cases["LEGACY"]["experiment_id"]),
+        "evaluation_fixture_type": "DETERMINISTIC_SERVICE_CLOCK_REPLAY_NOT_REAL_MARKETING",
+        "evaluation_legacy_sha256": hashlib.sha256(
+            json.dumps(legacy, sort_keys=True).encode()
+        ).hexdigest(),
+        "evaluation_model_requests": 0,
+        "evaluation_external_publications": 0,
+    }
+
+
 async def seed_claims_fixture(session, owner, analyst, now: datetime) -> dict:
     """Reusable deterministic server-verification fixture; never a provider response."""
     from sqlalchemy import select
@@ -807,6 +1166,7 @@ async def seed(manifest: Path) -> None:
         freshness_campaign.goal = "CI revised business goal awaiting a new interpretation"
         await session.commit()
         claims_values = await seed_claims_fixture(session, owner, analyst, now)
+        evaluation_values = await seed_evaluation_fixture(session, owner, analyst, now)
         values = {
             "fixture_type": "DETERMINISTIC_CI_NOT_REAL_MODEL",
             "campaign_id": str(campaign.id),
@@ -822,6 +1182,7 @@ async def seed(manifest: Path) -> None:
             "freshness_source_status": freshness_source.status.value,
             "freshness_source_input_digest": freshness_source.input_snapshot_digest,
             **claims_values,
+            **evaluation_values,
         }
     await engine.dispose()
     manifest.parent.mkdir(parents=True, exist_ok=True)

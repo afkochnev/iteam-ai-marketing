@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models.campaign import Campaign, CampaignStatus
+from app.models.experiment_evaluation import (
+    ExperimentEvaluationApproval,
+    ExperimentEvaluationResult,
+)
 from app.models.hypothesis_lifecycle import HypothesisExperiment
 from app.models.marketing_experiment import (
     ExperimentPublicationRole,
@@ -24,8 +28,12 @@ from app.models.publication import Publication, PublicationStatus
 from app.models.publication_metrics import PublicationMetricsSnapshot
 from app.models.user import User
 from app.schemas.experiment import (
+    ExperimentApproveRequest,
     ExperimentConfiguration,
     ExperimentCreate,
+    ExperimentEvaluationApprovalResponse,
+    ExperimentEvaluationPlanCreate,
+    ExperimentEvaluationPlanResponse,
     ExperimentPublicationResponse,
     ExperimentResponse,
 )
@@ -207,6 +215,11 @@ class ExperimentService:
             key: getattr(row, key) for key in ExperimentResponse.model_fields if hasattr(row, key)
         }
         subject = await self.session.get(HypothesisExperiment, row.id)
+        from app.services.experiment_evaluation_service import ExperimentEvaluationService
+
+        plans = await ExperimentEvaluationService(self.session).plans(row.id)
+        approval = await self.session.get(ExperimentEvaluationApproval, row.id)
+        evaluation = await self.session.get(ExperimentEvaluationResult, row.id)
         return ExperimentResponse(
             **values,
             proposal_id=proposal.id,
@@ -215,6 +228,35 @@ class ExperimentService:
             publications=[
                 ExperimentPublicationResponse.model_validate(link) for link in await self.links(row)
             ],
+            evaluation_plans=[
+                ExperimentEvaluationPlanResponse(
+                    id=plan.id,
+                    revision=plan.revision,
+                    plan_snapshot=plan.plan_snapshot,
+                    criteria=plan.plan_snapshot["criteria"],
+                    plan_hash=plan.plan_hash,
+                    comment=plan.comment,
+                    created_by=plan.created_by,
+                    created_at=plan.created_at,
+                )
+                for plan in plans
+            ],
+            evaluation_approval=(
+                ExperimentEvaluationApprovalResponse.model_validate(approval) if approval else None
+            ),
+            evaluation_result=evaluation.result if evaluation else None,
+            evaluation_outcome=evaluation.result["outcome"] if evaluation else None,
+            evaluation_status=(
+                "EVALUATED"
+                if evaluation
+                else "APPROVED"
+                if approval
+                else "PLANNED"
+                if plans
+                else "PLAN_REQUIRED"
+                if row.status is ExperimentStatus.DRAFT
+                else "LEGACY_UNASSESSED"
+            ),
         )
 
     async def list_for_campaign(self, campaign_id: UUID) -> list[ExperimentResponse]:
@@ -240,7 +282,33 @@ class ExperimentService:
         assert row is not None
         return row
 
-    async def approve(self, experiment_id: UUID, user: User) -> ExperimentResponse:
+    async def create_evaluation_plan(
+        self,
+        experiment_id: UUID,
+        user: User,
+        payload: ExperimentEvaluationPlanCreate,
+        *,
+        now: datetime | None = None,
+    ) -> ExperimentResponse:
+        from app.services.experiment_evaluation_service import ExperimentEvaluationService
+
+        row = await self.locked(experiment_id)
+        await ExperimentEvaluationService(self.session).create_plan(row, user, payload, now=now)
+        await self.session.commit()
+        return await self.response(row)
+
+    async def approve(
+        self,
+        experiment_id: UUID,
+        user: User,
+        payload: ExperimentApproveRequest | None = None,
+        *,
+        now: datetime | None = None,
+    ) -> ExperimentResponse:
+        from app.services.experiment_evaluation_service import (
+            ExperimentEvaluationService,
+            aware_clock,
+        )
         from app.services.hypothesis_lifecycle_service import HypothesisLifecycleService
 
         row = await self.locked(experiment_id)
@@ -283,10 +351,11 @@ class ExperimentService:
             for link in links
         ):
             raise AppError("EXPERIMENT_SOURCE_CHANGED", "Точная версия публикации изменилась.", 409)
+        clock = aware_clock(now)
+        await ExperimentEvaluationService(self.session).approve(row, user, payload, now=clock)
         row.status = ExperimentStatus.APPROVED
         row.approved_by_user_id = user.id
-        row.approved_at = datetime.now(UTC)
-        await self.freeze_baseline(row, now=row.approved_at)
+        row.approved_at = clock
         await self.record("MARKETING_EXPERIMENT_APPROVED", row, user_id=user.id)
         await self.session.commit()
         return await self.response(row)
@@ -379,13 +448,21 @@ class ExperimentService:
             }:
                 await self.session.commit()
                 continue
+            evaluation_approval = await self.session.get(ExperimentEvaluationApproval, row.id)
             if row.status is ExperimentStatus.APPROVED:
-                await self.freeze_baseline(row, now=now)
+                if evaluation_approval is None:
+                    await self.freeze_baseline(row, now=now)
                 row.status = ExperimentStatus.RUNNING
                 await self.record("MARKETING_EXPERIMENT_STARTED", row)
                 changed.append(eid)
-            if now >= row.experiment_end:
-                await self.evaluate(row)
+            deadline = (
+                evaluation_approval.measurement_deadline
+                if evaluation_approval
+                else row.experiment_end
+            )
+            if now >= deadline:
+                await self.session.flush()
+                await self.evaluate(row, now=now)
                 row.status = ExperimentStatus.COMPLETED
                 await self.record("MARKETING_EXPERIMENT_COMPLETED", row)
                 if eid not in changed:
@@ -422,7 +499,38 @@ class ExperimentService:
             "baseline_snapshot_ids": snapshot_ids,
         }
 
-    async def evaluate(self, row: MarketingExperiment) -> None:
+    async def evaluate(self, row: MarketingExperiment, *, now: datetime | None = None) -> None:
+        approval = await self.session.get(ExperimentEvaluationApproval, row.id)
+        if approval is not None:
+            from app.services.experiment_evaluation_service import (
+                ExperimentEvaluationService,
+                aware_clock,
+            )
+
+            result = await ExperimentEvaluationService(self.session).evaluate(
+                row, approval, now=aware_clock(now)
+            )
+            row.result_data = {
+                "evaluation_contract_version": 1,
+                "groups": result["groups"],
+                "absolute_delta": result["absolute_delta"],
+                "percent_delta": result["percent_delta"],
+                "used_snapshot_ids": [
+                    source.removeprefix("metrics_snapshot:") for source in result["source_ids"]
+                ],
+                "evaluation_outcome": result["outcome"],
+                "plan_hash": approval.plan_hash,
+                "input_digest": result["input_digest"],
+                "result_digest": result["result_digest"],
+            }
+            row.result_summary = (
+                f"Descriptive criterion: {result['outcome']}. "
+                "Technical measurement completed; causal effect is not established."
+            )
+            row.limitations = result["limitations"] + [
+                item["message"] for item in result["reasons"]
+            ]
+            return
         limitations = [
             "Только описательное сравнение.",
             "Статистическая значимость и причинный эффект не оцениваются.",

@@ -14,7 +14,7 @@ from typing import Any
 from app.services.performance_evidence import canonical_json, evidence_fingerprint
 
 CONTEXT_VERSION = 1
-INTERPRETATION_CONTRACT = "marketing-analysis-context-v2-structured-claims"
+INTERPRETATION_CONTRACT = "marketing-analysis-context-v3-experiment-evaluation"
 
 
 def sha256(value: Any) -> str:
@@ -85,6 +85,7 @@ def context_payload(snapshot: dict[str, Any]) -> dict[str, Any]:
         "strategy": normalized(campaign.get("strategy")),
         "strategy_version": snapshot.get("strategy_version"),
         "kpis": unordered(kpis),
+        "experiment_evaluations": unordered(snapshot.get("experiment_evaluations", [])),
         "publications": unordered(snapshot.get("publications", [])),
         "calculations": {
             "data_quality": snapshot.get("data_quality", {}),
@@ -190,6 +191,7 @@ def compare_inputs(
             (("published_content",), "CONTENT_CHANGED"),
             (("publications",), "PUBLICATIONS_CHANGED"),
             (("calculations",), "CALCULATION_INPUTS_CHANGED"),
+            (("experiment_evaluations",), "EXPERIMENTS_CHANGED"),
         ):
             if any(a.get(key) != b.get(key) for key in keys):
                 codes.append(code)

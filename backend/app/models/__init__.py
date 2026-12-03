@@ -14,6 +14,11 @@ from app.models.content import (
 )
 from app.models.content_asset import ContentAsset, ContentAssetApproval, ContentAssetVersion
 from app.models.creative_generation import CreativeGenerationJob
+from app.models.experiment_evaluation import (  # noqa: F401
+    ExperimentEvaluationApproval,
+    ExperimentEvaluationPlan,
+    ExperimentEvaluationResult,
+)
 from app.models.hypothesis import HypothesisVersion, MarketingHypothesis
 from app.models.hypothesis_lifecycle import (  # noqa: F401
     HypothesisAnalysisSource,
