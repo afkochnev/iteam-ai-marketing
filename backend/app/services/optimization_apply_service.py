@@ -226,6 +226,9 @@ class OptimizationApplyService:
             raise AppError(
                 "OPTIMIZATION_CONTEXT_STALE", "Исходный принятый анализ недоступен.", 409
             )
+        from app.services.feedback_service import FeedbackService
+
+        await FeedbackService(self.session).require_current(analysis)
         if action.type is OptimizationActionType.EXPERIMENT:
             if action.experiment_spec is None:
                 from app.services.experiment_service import LEGACY_SPEC_MESSAGE

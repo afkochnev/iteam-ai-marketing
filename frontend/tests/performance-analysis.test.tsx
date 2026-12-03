@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PerformanceAnalysisDetails } from "@/components/performance-analysis";
 import type { FeedbackAnalysis } from "@/lib/api";
@@ -45,4 +45,52 @@ it("never offers failed retry without a durable task", () => {
 it("canonical empty evidence array takes priority over legacy evidence", () => {
  render(<PerformanceAnalysisDetails analysis={{...analysis,input_snapshot:{marketing_feedback_ids:[],feedback_ids:["one"]}}} archived={false} retry={vi.fn()} />);
  expect(screen.getByText(/0 отзывов/)).toBeInTheDocument();
+});
+
+const changed = {...analysis, generated_at: "2026-12-01T12:00:00Z", analysis_context_digest: "frozen-context", freshness: {status: "CONTEXT_CHANGED" as const, reasons: [{code: "KPI_CHANGED", message: "Изменились определения KPI."}], current_context_digest: "current-context", current_evidence_fingerprint: "evidence", checked_at: "2026-12-03T10:00:00Z", reanalysis_allowed: true, cooldown_until: null}};
+
+it("explains stale context and requires confirmation before preparing a separate analysis", async () => {
+  const reanalyze = vi.fn().mockResolvedValue(undefined);
+  render(<PerformanceAnalysisDetails analysis={changed} archived={false} retry={vi.fn()} reanalyze={reanalyze} />);
+  expect(screen.getByText("Контекст изменился")).toBeInTheDocument();
+  expect(screen.getByText("Изменились определения KPI.")).toBeInTheDocument();
+  expect(screen.getByText(/Context digest: frozen-context/)).toBeInTheDocument();
+  expect(reanalyze).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "Подготовить повторный анализ"}));
+  expect(reanalyze).not.toHaveBeenCalled();
+  expect(screen.getByText(/Старый отчёт сохранится/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "Подтвердить подготовку"}));
+  await waitFor(() => expect(reanalyze).toHaveBeenCalledExactlyOnceWith({confirm_reanalysis: true, expected_context_digest: "current-context", expected_evidence_fingerprint: "evidence", authorize_model_requests: false}));
+  expect(changed.analysis_context_digest).toBe("frozen-context");
+});
+
+it("honors cooldown and archive, preserving historical acceptance", () => {
+  const accepted = {...changed, status: "ACCEPTED" as const, freshness: {...changed.freshness, reanalysis_allowed: false, cooldown_until: "2026-12-04T10:00:00Z"}};
+  const {rerender} = render(<PerformanceAnalysisDetails analysis={accepted} archived={false} retry={vi.fn()} reanalyze={vi.fn()} />);
+  expect(screen.getByRole("button", {name: "Подготовить повторный анализ"})).toBeDisabled();
+  expect(screen.queryByRole("link", {name: /Создать гипотезу/})).not.toBeInTheDocument();
+  expect(accepted.status).toBe("ACCEPTED");
+  rerender(<PerformanceAnalysisDetails analysis={accepted} archived={true} retry={vi.fn()} reanalyze={vi.fn()} />);
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("shows a concurrent context error and keeps the original report", async () => {
+  render(<PerformanceAnalysisDetails analysis={changed} archived={false} retry={vi.fn()} reanalyze={vi.fn().mockRejectedValue(new Error("Контекст изменился повторно. Обновите отчёт."))} />);
+  fireEvent.click(screen.getByRole("button", {name: "Подготовить повторный анализ"}));
+  fireEvent.click(screen.getByRole("button", {name: "Подтвердить подготовку"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Контекст изменился повторно");
+  expect(screen.getByText(/Context digest: frozen-context/)).toBeInTheDocument();
+});
+
+it("keeps paid execution opt-in and permits consent on a prepared child with a null budget", async () => {
+  const reanalyze = vi.fn().mockResolvedValue(undefined);
+  render(<PerformanceAnalysisDetails analysis={{...changed, parent_analysis_id: "old", model_request_limit: null, generated_at: null, freshness: {...changed.freshness, status: "CURRENT", reasons: [], reanalysis_allowed: false, cooldown_until: "2026-12-04T10:00:00Z"}}} archived={false} retry={vi.fn()} reanalyze={reanalyze} />);
+  expect(screen.queryByText(/Новый анализ доступен после/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "Рассмотреть запуск модели"}));
+  expect(screen.getByRole("checkbox", {name: /Разрешаю до 2 платных/})).not.toBeChecked();
+  expect(screen.getByRole("button", {name: "Подтвердить подготовку"})).toBeDisabled();
+  expect(reanalyze).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", {name: /Разрешаю до 2 платных/}));
+  fireEvent.click(screen.getByRole("button", {name: "Подтвердить запуск с расходами"}));
+  await waitFor(() => expect(reanalyze).toHaveBeenCalledExactlyOnceWith({confirm_reanalysis: true, expected_context_digest: "current-context", expected_evidence_fingerprint: "evidence", authorize_model_requests: true, max_model_requests: 2}));
 });

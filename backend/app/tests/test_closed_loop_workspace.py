@@ -303,30 +303,38 @@ async def test_exact_downstream_provenance_and_read_models_side_effect_free(db_s
 
 
 async def test_evidence_allowlist_cross_campaign_and_null_vs_zero(db_session):
+    evidence = {}
+
+    async def seed_inputs(user, campaign, item):
+        pub = Publication(
+            campaign_id=campaign.id,
+            content_item_id=item.id,
+            content_version_id=item.current_version_id,
+            channel=ContentChannel.TELEGRAM,
+            status=PublicationStatus.PUBLISHED,
+            published_at=datetime.now(UTC),
+        )
+        db_session.add(pub)
+        await db_session.flush()
+        metric = PublicationMetricsSnapshot(
+            publication_id=pub.id,
+            channel=pub.channel,
+            observed_at=datetime.now(UTC),
+            source=MetricsSource.MANUAL,
+            views=0,
+            clicks=None,
+        )
+        db_session.add(metric)
+        await db_session.flush()
+        evidence.update(metric=metric, publication=pub)
+
+    async def freeze_allowlist(snapshot):
+        return {**snapshot, "metrics_snapshot_ids": [str(evidence["metric"].id)]}
+
     user, campaign, item, version, plan, analysis, proposal, action = await setup_action(
-        db_session, "NO_CHANGE"
+        db_session, "NO_CHANGE", before_analysis=seed_inputs, snapshot_transform=freeze_allowlist
     )
-    pub = Publication(
-        campaign_id=campaign.id,
-        content_item_id=item.id,
-        content_version_id=version.id,
-        channel=ContentChannel.TELEGRAM,
-        status=PublicationStatus.PUBLISHED,
-        published_at=datetime.now(UTC),
-    )
-    db_session.add(pub)
-    await db_session.flush()
-    metric = PublicationMetricsSnapshot(
-        publication_id=pub.id,
-        channel=pub.channel,
-        observed_at=datetime.now(UTC),
-        source=MetricsSource.MANUAL,
-        views=0,
-        clicks=None,
-    )
-    db_session.add(metric)
-    await db_session.flush()
-    analysis.input_snapshot = {**analysis.input_snapshot, "metrics_snapshot_ids": [str(metric.id)]}
+    metric, pub = evidence["metric"], evidence["publication"]
     action.evidence_refs = [
         {"type": "metrics_snapshot", "id": str(metric.id)},
         {"type": "publication", "id": str(pub.id)},
@@ -601,39 +609,44 @@ async def test_dashboard_and_provenance_available_to_manager_without_mutation(cl
 
 
 async def test_allowlisted_foreign_campaign_evidence_is_not_resolved(db_session):
+    evidence = {}
+
+    async def seed_inputs(user, campaign, item):
+        other = Campaign(
+            name="Other campaign",
+            goal="Isolated test",
+            status=CampaignStatus.ACTIVE,
+            created_by=user.id,
+        )
+        db_session.add(other)
+        await db_session.flush()
+        publication = Publication(
+            campaign_id=other.id,
+            content_item_id=item.id,
+            content_version_id=item.current_version_id,
+            channel=ContentChannel.TELEGRAM,
+            status=PublicationStatus.PUBLISHED,
+        )
+        db_session.add(publication)
+        await db_session.flush()
+        metric = PublicationMetricsSnapshot(
+            publication_id=publication.id,
+            channel=publication.channel,
+            observed_at=datetime.now(UTC),
+            source=MetricsSource.MANUAL,
+            views=12,
+        )
+        db_session.add(metric)
+        await db_session.flush()
+        evidence.update(metric=metric)
+
+    async def freeze_allowlist(snapshot):
+        return {**snapshot, "publication_metrics_snapshot_ids": [str(evidence["metric"].id)]}
+
     user, campaign, item, version, plan, analysis, proposal, action = await setup_action(
-        db_session, "NO_CHANGE"
+        db_session, "NO_CHANGE", before_analysis=seed_inputs, snapshot_transform=freeze_allowlist
     )
-    other = Campaign(
-        name="Other campaign",
-        goal="Isolated test",
-        status=CampaignStatus.ACTIVE,
-        created_by=user.id,
-    )
-    db_session.add(other)
-    await db_session.flush()
-    publication = Publication(
-        campaign_id=other.id,
-        content_item_id=item.id,
-        content_version_id=version.id,
-        channel=ContentChannel.TELEGRAM,
-        status=PublicationStatus.PUBLISHED,
-    )
-    db_session.add(publication)
-    await db_session.flush()
-    metric = PublicationMetricsSnapshot(
-        publication_id=publication.id,
-        channel=publication.channel,
-        observed_at=datetime.now(UTC),
-        source=MetricsSource.MANUAL,
-        views=12,
-    )
-    db_session.add(metric)
-    await db_session.flush()
-    analysis.input_snapshot = {
-        **analysis.input_snapshot,
-        "publication_metrics_snapshot_ids": [str(metric.id)],
-    }
+    metric = evidence["metric"]
     action.evidence_refs = [{"type": "metrics_snapshot", "id": str(metric.id)}]
     await db_session.commit()
     response = await OptimizationProvenanceService(db_session).get(action.id)

@@ -57,52 +57,67 @@ MID = START + timedelta(days=3)
 END = START + timedelta(days=7)
 
 
-async def fixture(session):
-    user, campaign, article, _, _, analysis, proposal, action = await setup_action(
-        session, "EXPERIMENT"
-    )
+async def fixture(session, *, extra_baseline=False):
     pubs = []
-    for index in range(2):
-        post = ContentItem(
-            campaign_id=campaign.id,
-            source_task_id=article.source_task_id,
-            content_type=ContentType.SOCIAL_POST,
-            title=f"Observed post {index}",
-            status=ContentStatus.APPROVED,
-            author_agent_id=article.author_agent_id,
-            channel=ContentChannel.TELEGRAM,
-        )
-        session.add(post)
+
+    async def seed_publications(user, campaign, article):
+        for index in range(2):
+            post = ContentItem(
+                campaign_id=campaign.id,
+                source_task_id=article.source_task_id,
+                content_type=ContentType.SOCIAL_POST,
+                title=f"Observed post {index}",
+                status=ContentStatus.APPROVED,
+                author_agent_id=article.author_agent_id,
+                channel=ContentChannel.TELEGRAM,
+            )
+            session.add(post)
+            await session.flush()
+            version = ContentVersion(
+                content_item_id=post.id,
+                version_number=1,
+                content="Existing source",
+                structured_content={"text": "Existing source"},
+                created_by_agent_id=article.author_agent_id,
+            )
+            session.add(version)
+            await session.flush()
+            post.current_version_id = version.id
+            publication = Publication(
+                campaign_id=campaign.id,
+                content_item_id=post.id,
+                content_version_id=version.id,
+                channel=ContentChannel.TELEGRAM,
+                status=PublicationStatus.PUBLISHED,
+                published_at=START + timedelta(days=1) if index == 0 else MID + timedelta(days=1),
+                external_id=f"offline-{index}",
+            )
+            session.add(publication)
+            await session.flush()
+            pubs.append(publication)
+        if extra_baseline:
+            extra = Publication(
+                campaign_id=campaign.id,
+                content_item_id=pubs[0].content_item_id,
+                content_version_id=pubs[0].content_version_id,
+                channel=pubs[0].channel,
+                status=PublicationStatus.PUBLISHED,
+                published_at=START + timedelta(days=1),
+            )
+            session.add(extra)
+            await session.flush()
+            pubs.append(extra)
         await session.flush()
-        version = ContentVersion(
-            content_item_id=post.id,
-            version_number=1,
-            content="Existing source",
-            structured_content={"text": "Existing source"},
-            created_by_agent_id=article.author_agent_id,
-        )
-        session.add(version)
-        await session.flush()
-        post.current_version_id = version.id
-        publication = Publication(
-            campaign_id=campaign.id,
-            content_item_id=post.id,
-            content_version_id=version.id,
-            channel=ContentChannel.TELEGRAM,
-            status=PublicationStatus.PUBLISHED,
-            published_at=START + timedelta(days=1) if index == 0 else MID + timedelta(days=1),
-            external_id=f"offline-{index}",
-        )
-        session.add(publication)
-        await session.flush()
-        pubs.append(publication)
-    await session.commit()
+
+    user, campaign, article, _, _, analysis, proposal, action = await setup_action(
+        session, "EXPERIMENT", before_analysis=seed_publications
+    )
     config = ExperimentConfiguration(
         baseline_start=START,
         baseline_end=MID,
         experiment_start=MID,
         experiment_end=END,
-        baseline_publication_ids=[pubs[0].id],
+        baseline_publication_ids=[pubs[0].id] + ([pubs[2].id] if extra_baseline else []),
         experiment_publication_ids=[pubs[1].id],
     )
     return user, campaign, analysis, proposal, action, pubs, config
@@ -374,7 +389,17 @@ async def test_create_preconditions(db_session, invalid, code):
         )
         db_session.add(other)
         await db_session.flush()
-        pubs[0].campaign_id = other.id
+        foreign = Publication(
+            campaign_id=other.id,
+            content_item_id=pubs[0].content_item_id,
+            content_version_id=pubs[0].content_version_id,
+            channel=pubs[0].channel,
+            status=PublicationStatus.PUBLISHED,
+            published_at=pubs[0].published_at,
+        )
+        db_session.add(foreign)
+        await db_session.flush()
+        config.baseline_publication_ids = [foreign.id]
     if invalid == "absent_publication":
         config.baseline_publication_ids = [uuid4()]
     await db_session.commit()
@@ -483,11 +508,11 @@ async def test_deterministic_latest_snapshot_null_and_zero(db_session, b, e):
 
 async def test_unpublished_and_window_limitations(db_session):
     user, _, _, _, action, pubs, config = await fixture(db_session)
+    result = await apply(db_session, user, action, config)
     pubs[0].published_at = START - timedelta(days=1)
     pubs[1].status = PublicationStatus.DRAFT
     pubs[1].published_at = None
     await db_session.commit()
-    result = await apply(db_session, user, action, config)
     await metric(db_session, pubs[0], MID, 10)
     await metric(db_session, pubs[1], END, 500)
     service = ExperimentService(db_session)
@@ -652,18 +677,8 @@ async def test_api_auth_create_get_approve_cancel(client, db_session):
 
 
 async def test_partial_coverage_unequal_groups_and_low_observation_warning(db_session):
-    user, _, _, _, action, pubs, config = await fixture(db_session)
-    extra = Publication(
-        campaign_id=pubs[0].campaign_id,
-        content_item_id=pubs[0].content_item_id,
-        content_version_id=pubs[0].content_version_id,
-        channel=pubs[0].channel,
-        status=PublicationStatus.PUBLISHED,
-        published_at=START + timedelta(days=1),
-    )
-    db_session.add(extra)
-    await db_session.commit()
-    config.baseline_publication_ids.append(extra.id)
+    user, _, _, _, action, pubs, config = await fixture(db_session, extra_baseline=True)
+    extra = pubs[2]
     result = await apply(db_session, user, action, config)
     await metric(db_session, pubs[0], MID, 10)
     await metric(db_session, extra, MID, None)

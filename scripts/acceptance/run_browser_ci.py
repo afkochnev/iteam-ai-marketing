@@ -170,6 +170,10 @@ def main() -> int:
         )
         fixture = json.loads(manifest.read_text(encoding="utf-8"))
         environment["ITEAM_E2E_CAMPAIGN_ID"] = fixture["campaign_id"]
+        environment["ITEAM_E2E_FRESHNESS_CAMPAIGN_ID"] = fixture["freshness_campaign_id"]
+        environment["ITEAM_E2E_FRESHNESS_ANALYSIS_ID"] = fixture[
+            "freshness_source_analysis_id"
+        ]
         run(["npm", "run", "build"], ROOT / "frontend", "frontend-build")
         start(
             [
@@ -198,11 +202,26 @@ def main() -> int:
         )
         if rendered["status"] != "PASS" or rendered["forbidden_requests"]:
             raise RuntimeError("BROWSER_CI_RENDERED_ACCEPTANCE_NOT_PASS")
+        freshness = json.loads(
+            (OUTPUT / "results/analysis-freshness.json").read_text(encoding="utf-8")
+        )
+        if (
+            freshness["status"] != "PASS"
+            or freshness["forbidden_requests"]
+            or freshness["model_requests"] != 0
+            or freshness["paid_consent_submitted"]
+            or freshness["new_task_status"] != "BLOCKED"
+            or not freshness["old_snapshot_unchanged"]
+        ):
+            raise RuntimeError("BROWSER_CI_FRESHNESS_ACCEPTANCE_NOT_PASS")
         summary.update(
             status="PASS",
             browser_acceptance=rendered["status"],
             campaign_id=fixture["campaign_id"],
             fixture_analyses=len(fixture["analysis_ids"]),
+            # ci-summary.json is already a safe uploaded artifact. Embed this
+            # regression's bounded JSON so no workflow upload guard is widened.
+            analysis_freshness=freshness,
         )
         return 0
     except Exception as error:

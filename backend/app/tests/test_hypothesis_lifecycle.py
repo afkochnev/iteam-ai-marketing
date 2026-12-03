@@ -257,12 +257,21 @@ async def test_api_membership_cross_campaign_validation_and_stale_heads(
 async def test_sources_freeze_generated_exact_analysis_without_acceptance(lifecycle_session):
     session = lifecycle_session
     _, manager, _, campaign, other = await setup(session)
+    from app.services.analysis_freshness import sha256
+    from app.services.feedback_service import FeedbackService
+    from app.services.performance_evidence import evidence_fingerprint
+
+    frozen_inputs = await FeedbackService(session)._input_snapshot(campaign.id)
     source = MarketingFeedbackAnalysis(
+        analysis_context_digest=frozen_inputs["analysis_context"]["digest"],
+        analysis_context_version=1,
+        input_snapshot_digest=sha256(frozen_inputs),
+        evidence_fingerprint=evidence_fingerprint(frozen_inputs),
         campaign_id=campaign.id,
         status=FeedbackAnalysisStatus.DRAFT,
-        strategy_version=1,
+        strategy_version=campaign.strategy_version,
         summary="Draft evidence, not a human approval",
-        input_snapshot={"publication_ids": []},
+        input_snapshot=frozen_inputs,
         findings=[],
         recommendations=[],
         experiment_ideas=[],
@@ -455,7 +464,7 @@ def migration_directory():
 
 
 @asynccontextmanager
-async def isolated_schema(db_session, *, head="20261202_0042"):
+async def isolated_schema(db_session, *, head="head"):
     # Full real migrations in an owned schema make committed, competing
     # transactions possible without leaving immutable fixture history behind.
     schema = "hypothesis_lifecycle_" + uuid4().hex

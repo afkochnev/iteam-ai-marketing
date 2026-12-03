@@ -93,6 +93,7 @@ async def seed(manifest: Path) -> None:
         WorkspaceMembership,
     )
     from app.seed import seed_agents
+    from app.services.feedback_service import FeedbackService
     from app.services.publication_planner_digest import build_article_planning_digest
 
     password = os.environ.get("ITEAM_E2E_PASSWORD", "")
@@ -446,6 +447,32 @@ async def seed(manifest: Path) -> None:
             )
         )
         await session.commit()
+        # A separate exact frozen source is stale solely because its business
+        # goal changed. No provider, AgentRun, worker or review command executes.
+        freshness_campaign = Campaign(
+            name="CI isolated analysis freshness regression",
+            goal="CI original frozen business goal",
+            description="Deterministic freshness fixture; never a model result.",
+            status="ACTIVE",
+            strategy_version=1,
+            strategy={"fixture": "analysis-freshness-112"},
+            created_by=owner.id,
+        )
+        session.add(freshness_campaign)
+        await session.commit()
+        freshness_source = await FeedbackService(session).prepare_analysis(
+            freshness_campaign.id, requested_by_user_id=owner.id
+        )
+        assert freshness_source is not None
+        freshness_task = await session.get(Task, freshness_source.task_id)
+        assert freshness_task is not None
+        freshness_task.status = "COMPLETED"
+        freshness_task.started_at = freshness_task.completed_at = now - timedelta(hours=25)
+        freshness_source.summary = "CI frozen source: original business goal; zero model calls."
+        freshness_source.generated_at = now - timedelta(hours=25)
+        freshness_source.created_at = now - timedelta(hours=25)
+        freshness_campaign.goal = "CI revised business goal awaiting a new interpretation"
+        await session.commit()
         values = {
             "fixture_type": "DETERMINISTIC_CI_NOT_REAL_MODEL",
             "campaign_id": str(campaign.id),
@@ -456,6 +483,10 @@ async def seed(manifest: Path) -> None:
             "experiment_id": str(experiment.id),
             "plan_id": str(plan.id),
             "normal_password_authentication": True,
+            "freshness_campaign_id": str(freshness_campaign.id),
+            "freshness_source_analysis_id": str(freshness_source.id),
+            "freshness_source_status": freshness_source.status.value,
+            "freshness_source_input_digest": freshness_source.input_snapshot_digest,
         }
     await engine.dispose()
     manifest.parent.mkdir(parents=True, exist_ok=True)

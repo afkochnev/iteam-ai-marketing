@@ -5,7 +5,12 @@ from fastapi import APIRouter, status
 from app.api.dependencies import CurrentUser, SessionDependency
 from app.core.errors import AppError
 from app.models.marketing_feedback import FeedbackAnalysisStatus, MarketingFeedbackAnalysis
-from app.schemas.feedback import FeedbackAnalysisResponse, FeedbackCreate, FeedbackResponse
+from app.schemas.feedback import (
+    AnalysisReanalysisRequest,
+    FeedbackAnalysisResponse,
+    FeedbackCreate,
+    FeedbackResponse,
+)
 from app.services.feedback_service import FeedbackService
 
 router = APIRouter(tags=["feedback"])
@@ -53,7 +58,7 @@ async def generate_feedback_analysis(
         campaign_id, requested_by_user_id=_user.id
     )
     assert row is not None
-    return FeedbackAnalysisResponse.model_validate(row)
+    return await FeedbackService(session).response(row)
 
 
 @router.get(
@@ -66,10 +71,10 @@ async def generate_feedback_analysis(
 async def list_feedback_analysis(
     campaign_id: UUID, _user: CurrentUser, session: SessionDependency
 ) -> list[FeedbackAnalysisResponse]:
-    return [
-        FeedbackAnalysisResponse.model_validate(row)
-        for row in await FeedbackService(session).list_analyses(campaign_id)
-    ]
+    service = FeedbackService(session)
+    rows = await service.list_analyses(campaign_id)
+    current = await service._input_snapshot(campaign_id) if rows else None
+    return [await service.response(row, current=current) for row in rows]
 
 
 @router.get("/feedback-analysis/{analysis_id}", response_model=FeedbackAnalysisResponse)
@@ -79,7 +84,7 @@ async def get_feedback_analysis(
     row = await session.get(MarketingFeedbackAnalysis, analysis_id)
     if row is None:
         raise AppError("FEEDBACK_ANALYSIS_NOT_FOUND", "Анализ не найден.", 404)
-    return FeedbackAnalysisResponse.model_validate(row)
+    return await FeedbackService(session).response(row)
 
 
 async def _review(
@@ -89,7 +94,7 @@ async def _review(
     decision: FeedbackAnalysisStatus,
 ) -> FeedbackAnalysisResponse:
     row = await FeedbackService(session).review(analysis_id, user, decision)
-    return FeedbackAnalysisResponse.model_validate(row)
+    return await FeedbackService(session).response(row)
 
 
 @router.post("/feedback-analysis/{analysis_id}/accept", response_model=FeedbackAnalysisResponse)
@@ -119,6 +124,33 @@ async def reject_feedback_analysis(
 async def retry_feedback_analysis(
     analysis_id: UUID, _user: CurrentUser, session: SessionDependency
 ) -> FeedbackAnalysisResponse:
-    return FeedbackAnalysisResponse.model_validate(
-        await FeedbackService(session).retry_analysis(analysis_id)
+    service = FeedbackService(session)
+    return await service.response(await service.retry_analysis(analysis_id))
+
+
+@router.post(
+    "/performance-analysis/{analysis_id}/reanalyze",
+    response_model=FeedbackAnalysisResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+@router.post(
+    "/feedback-analysis/{analysis_id}/reanalyze",
+    response_model=FeedbackAnalysisResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reanalyze_feedback_analysis(
+    analysis_id: UUID,
+    payload: AnalysisReanalysisRequest,
+    user: CurrentUser,
+    session: SessionDependency,
+) -> FeedbackAnalysisResponse:
+    service = FeedbackService(session)
+    row = await service.reanalyze(
+        analysis_id,
+        user.id,
+        expected_context_digest=payload.expected_context_digest,
+        expected_evidence_fingerprint=payload.expected_evidence_fingerprint,
+        authorize_model_requests=payload.authorize_model_requests,
+        max_model_requests=payload.max_model_requests,
     )
+    return await service.response(row)

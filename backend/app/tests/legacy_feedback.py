@@ -63,10 +63,26 @@ class LegacyFeedbackFixture(FeedbackService):
         )
         return analysis
 
-    async def generate_analysis(self, campaign_id: UUID) -> MarketingFeedbackAnalysis:
+    async def generate_analysis(
+        self, campaign_id: UUID, *, context_versioned: bool = False
+    ) -> MarketingFeedbackAnalysis:
         """Synchronous helper retained for deterministic unit tests only."""
         snapshot = await self._input_snapshot(campaign_id)
+        from app.services.analysis_freshness import sha256
+        from app.services.performance_evidence import evidence_fingerprint
+
+        context_fields = (
+            {
+                "analysis_context_digest": snapshot["analysis_context"]["digest"],
+                "analysis_context_version": 1,
+                "input_snapshot_digest": sha256(snapshot),
+                "evidence_fingerprint": evidence_fingerprint(snapshot),
+            }
+            if context_versioned
+            else {}
+        )
         row = MarketingFeedbackAnalysis(
+            **context_fields,
             campaign_id=campaign_id,
             status=FeedbackAnalysisStatus.DRAFT,
             strategy_version=int(snapshot["strategy_version"]),

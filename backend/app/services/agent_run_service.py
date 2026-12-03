@@ -198,6 +198,7 @@ class AgentRunService:
                 FeedbackAnalysisStatus,
                 MarketingFeedbackAnalysis,
             )
+            from app.services.analysis_freshness import sha256
 
             if agent.slug != "marketing_analyst":
                 raise AppError(
@@ -213,10 +214,32 @@ class AgentRunService:
                 or analysis.status is not FeedbackAnalysisStatus.DRAFT
                 or str(analysis.id) != task.input_data.get("analysis_id")
                 or analysis.evidence_fingerprint != task.input_data.get("evidence_fingerprint")
+                or (
+                    analysis.analysis_context_digest is not None
+                    and (
+                        analysis.analysis_context_digest
+                        != task.input_data.get("analysis_context_digest")
+                        or analysis.input_snapshot_digest
+                        != task.input_data.get("input_snapshot_digest")
+                        or analysis.input_snapshot_digest != sha256(analysis.input_snapshot)
+                    )
+                )
             ):
                 raise AppError(
                     "ANALYSIS_TASK_INVALID", "Замороженный анализ не соответствует задаче.", 409
                 )
+            if analysis.parent_analysis_id is not None:
+                if (
+                    analysis.model_request_limit != 2
+                    or analysis.model_requests_authorized_at is None
+                ):
+                    raise AppError(
+                        "ANALYSIS_COST_CONSENT_REQUIRED", "Расходы модели не согласованы.", 409
+                    )
+                if analysis.model_requests_used >= analysis.model_request_limit:
+                    raise AppError(
+                        "ANALYSIS_MODEL_BUDGET_EXHAUSTED", "Лимит запросов исчерпан.", 409
+                    )
         prompt = agent.system_prompt
         if is_director_chat(task):
             if agent.slug != "marketing_director":

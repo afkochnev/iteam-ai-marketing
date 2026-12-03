@@ -234,6 +234,9 @@ class HypothesisLifecycleService:
             raise AppError(
                 "HYPOTHESIS_ANALYSIS_INVALID", "Требуется сформированный анализ этой кампании.", 422
             )
+        from app.services.feedback_service import FeedbackService
+
+        await FeedbackService(self.session).require_current(analysis)
         self.session.add(
             HypothesisAnalysisSource(
                 version_id=version.id, analysis_id=analysis_id, linked_by=user.id

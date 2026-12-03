@@ -18,6 +18,7 @@ from app.models.marketing_feedback import (
 )
 from app.models.publication import Publication, PublicationStatus
 from app.models.publication_metrics import PublicationMetricsSnapshot
+from app.models.task import Task, TaskStatus
 from app.services.feedback_service import FeedbackService
 
 
@@ -39,11 +40,14 @@ class PerformanceAnalysisDiscoveryService:
         )
         active = (
             select(MarketingFeedbackAnalysis.id)
+            .join(Task, Task.id == MarketingFeedbackAnalysis.task_id)
             .where(
                 MarketingFeedbackAnalysis.campaign_id == Campaign.id,
                 MarketingFeedbackAnalysis.status == FeedbackAnalysisStatus.DRAFT,
+                MarketingFeedbackAnalysis.generated_at.is_(None),
                 MarketingFeedbackAnalysis.task_id.is_not(None),
                 MarketingFeedbackAnalysis.evidence_fingerprint.is_not(None),
+                Task.status.not_in([TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]),
             )
             .exists()
         )
