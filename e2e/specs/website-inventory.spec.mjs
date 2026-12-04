@@ -37,7 +37,7 @@ test('stored website inventory preserves exact provenance and truthful partial o
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'ru-RU', timezoneId: 'Europe/Budapest', serviceWorkers: 'block', acceptDownloads: false });
   context.setDefaultTimeout(30000);
   const base = createReadOnlyPolicy({ frontendURL: front.href, apiURL: api.href, allowLogin: true });
-  const extra = new Set([`/api/v1/campaigns/${campaign}/website-inventory`, `/api/v1/campaigns/${campaign}/website-preparations`, `/api/v1/campaigns/${campaign}/website-site-snapshots`, `/api/v1/campaigns/${campaign}/studio/assets`]);
+  const extra = new Set([`/api/v1/campaigns/${campaign}/website-inventory`, `/api/v1/campaigns/${campaign}/website-maintenance`, `/api/v1/campaigns/${campaign}/website-preparations`, `/api/v1/campaigns/${campaign}/website-site-snapshots`, `/api/v1/campaigns/${campaign}/studio/assets`]);
   const blocked = [], responses = [], errors = [];
   let loginClosed = false;
   const allowed = (raw, method, consume) => {

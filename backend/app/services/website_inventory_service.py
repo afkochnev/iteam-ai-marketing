@@ -71,7 +71,15 @@ class WebsiteInventoryService:
                         "current_confirmed_at"
                     ].isoformat()
             materials[placement["placement_id"]] = await self._material(
-                campaign_id, UUID(placement["current_version_id"]), placement, snapshot, target
+                campaign_id,
+                UUID(placement["current_version_id"]),
+                placement,
+                snapshot,
+                target,
+                # The placement reader has already proved successful current
+                # receipt lineage. Revoked preparation authority does not erase
+                # that historical publication or grant a new write decision.
+                retained_history=True,
             )
         return project_inventory(
             campaign_id=str(campaign_id),
@@ -144,6 +152,8 @@ class WebsiteInventoryService:
         placement: dict[str, Any],
         latest_site: WebsiteSiteSnapshot | None,
         target: dict[str, str] | None,
+        *,
+        retained_history: bool = False,
     ) -> dict[str, Any]:
         # A current-version lookup is essential: an original version's bridge cannot map a revision.
         bridge = await self.session.scalar(
@@ -178,7 +188,11 @@ class WebsiteInventoryService:
             preparation.campaign_id == campaign_id == version.campaign_id == approval.campaign_id
             and version.workspace_id == approval.workspace_id == DEFAULT_WORKSPACE_ID
             and str(version.kind) == "ARTICLE"
-            and preparation.status == "APPROVED"
+            and (
+                preparation.status == "APPROVED"
+                or retained_history
+                and preparation.status in {"CANCELLED", "SUPERSEDED"}
+            )
             and preparation.approved_at is not None
             and preparation.approved_by is not None
             and preparation.studio_version_id == bridge.studio_version_id == version_id
@@ -273,6 +287,8 @@ class WebsiteInventoryService:
         ):
             return {}
         reasons = []
+        if preparation.status != "APPROVED":
+            reasons.append("PREPARATION_NOT_CURRENT")
         if current.current_version_id != bridge.source_content_version_id:
             reasons.append("SOURCE_VERSION_CHANGED")
         if (

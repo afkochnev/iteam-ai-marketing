@@ -10,6 +10,27 @@ const options = { frontendURL: 'http://localhost:3000/', apiURL: 'http://localho
 const policy = overrides => createReadOnlyPolicy({ ...options, ...overrides });
 const endpoint = path => `http://localhost:8000/api/v1${path}`;
 
+test('website history is readable while capture, approval and execution remain blocked', () => {
+  const p = policy();
+  for (const path of [`/campaigns/${ID}/website-inventory`, `/campaigns/${ID}/website-maintenance`, `/campaigns/${ID}/website-preparations`, `/campaigns/${ID}/website-site-snapshots`, `/website-revision-proposals/${ID}`]) {
+    assert.equal(p.classify(endpoint(path), 'GET'), true);
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal(p.classify(endpoint(path), method), false);
+  }
+  for (const path of [`/campaigns/${ID}/website-observations/capture`, `/website-revision-proposals/${ID}/approve`, `/website-revision-proposals/${ID}/execute`, `/website-revision-proposals/${ID}/cancel`, `/website-revision-proposals/${ID}/reconcile`]) {
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) assert.equal(p.classify(endpoint(path), method), false);
+  }
+});
+
+test('bounded audit GET is readable while every audit write and capture alias remains blocked', () => {
+  const p = policy();
+  const path = `/campaigns/${ID}/website-audit?topic=measured+service&max_observation_age_seconds=3600`;
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) assert.equal(p.classify(endpoint(path), method), true);
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.equal(p.classify(endpoint(path), method), false);
+  for (const suffix of ['/capture', '/apply', '/approve', '/execute']) {
+    for (const method of ['GET', 'POST']) assert.equal(p.classify(endpoint(`/campaigns/${ID}/website-audit${suffix}`), method), false);
+  }
+});
+
 test('allows frontend documents, JS assets, and Results reads', () => {
   const p = policy();
   for (const url of ['http://localhost:3000/', 'http://localhost:3000/login', `http://localhost:3000/campaigns/${ID}/performance`, 'http://localhost:3000/_next/static/chunks/app.js']) {

@@ -1,0 +1,19 @@
+{
+  "status": "EXACT_UI_BUILD_AND_DISCLOSED_NEW_E2E_SOURCE_MAPPING",
+  "source_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "source_digest": "5be672bbce5ac77ddda8351d252e1915af1a99414961570b0855b39ce47e546e",
+  "components": {
+    "frontend/": {
+      "status": "PASS_COMPLETE_UI_SOURCE_SET_AND_BYTES_IDENTICAL_REUSE_ACTUAL_BUILD",
+      "files": 136,
+      "runtime_source_directory": "C:\\Users\\Aleksandr\\AppData\\Local\\iTeamTransfer\\project\\wcm-maintenance-lab-20261204-1\\source-v2\\frontend"
+    },
+    "e2e/": {
+      "status": "NEW_FROZEN_E2E_BOOTSTRAP_ASSERTION_ONLY_REUSE_EXACT_LOCKFILE_DEPENDENCIES",
+      "files": 22,
+      "runtime_source_directory": "C:\\Users\\Aleksandr\\AppData\\Local\\iTeamTransfer\\project\\wcm-maintenance-lab-20261204-3\\source\\e2e"
+    }
+  },
+  "previous_failed_reports_unchanged": true,
+  "previous_remote_operations_replayed": false
+}

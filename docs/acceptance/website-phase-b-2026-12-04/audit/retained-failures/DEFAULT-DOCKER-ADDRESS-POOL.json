@@ -1,0 +1,17 @@
+{
+  "phase": "test_network",
+  "status": "FAIL_RESOURCES_RETAINED",
+  "created_utc": "2026-12-04T13:12:31.681626+00:00",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "working_calls": 0,
+  "production_cms_calls": 0,
+  "model_provider_calls": 0,
+  "cms_http_calls": 0,
+  "command_sha256": "c531f55ff23507e37cff33acd4190b2d5104d22e9065b56104ba5169bdb14c09",
+  "stdin_sha256": null,
+  "exit_code": 1,
+  "completed_utc": "2026-12-04T13:12:32.136853+00:00",
+  "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "stderr_sha256": "5eb7d21f7cd1846897f5056aa18de5d58dbc4524e27f6bd2e5ef5416f22cf086"
+}

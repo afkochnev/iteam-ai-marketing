@@ -1,0 +1,17 @@
+{
+  "status": "PASS_PROCESS",
+  "phase": "browser-process",
+  "exit_code": 0,
+  "source_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "source_digest": "5be672bbce5ac77ddda8351d252e1915af1a99414961570b0855b39ce47e546e",
+  "log_sha256": "992a8f9f9e2752a6b16d6c8fbd0502ec7a983b0c42625d891c935860f6f896c4",
+  "working_calls": 0,
+  "saved_cookie_or_storage_or_har": false,
+  "frontend_and_e2e_source_head": "f29a5c4702da3d8c7f55125e13fb53ae7381019b",
+  "frontend_backend_source_mapping": "Exact unchanged v2 UI build; new frozen E2E changes only explicit bootstrap status classification; old exact lockfile dependencies reused.",
+  "frontend_owned_pid": 10752,
+  "frontend_exit_code": 1,
+  "frontend_closed": true,
+  "screenshot_review": "PENDING_ROOT_VISUAL_REVIEW",
+  "actual_result": "SEE_maintenance/website-maintenance.json"
+}

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -13,6 +13,7 @@ from app.models.studio_wordpress import (
     WordPressAction,
     WordPressState,
 )
+from app.models.website_maintenance import WebsiteRevisionProposal
 from app.models.workspace import DEFAULT_WORKSPACE_ID
 from app.schemas.publication import CampaignWordPressPerformanceResponse, WordPressPagePlacement
 from app.services.analysis_freshness import sha256
@@ -46,6 +47,18 @@ class WordPressPagePlacementService:
             .correlate(revision)
             .exists()
         )
+        typed_website_lineage = (
+            select(WebsiteRevisionProposal.id)
+            .where(
+                WebsiteRevisionProposal.id == revision.website_proposal_id,
+                WebsiteRevisionProposal.placement_id == delivery.id,
+                WebsiteRevisionProposal.campaign_id == delivery.campaign_id,
+                WebsiteRevisionProposal.candidate_version_id == current.id,
+                WebsiteRevisionProposal.execution_revision_id == revision.id,
+            )
+            .correlate(delivery, revision, current)
+            .exists()
+        )
 
         statement = (
             select(
@@ -77,7 +90,7 @@ class WordPressPagePlacementService:
                 current,
                 and_(
                     current.id == func.coalesce(revision.article_version_id, original.id),
-                    current.asset_id == original.asset_id,
+                    or_(current.asset_id == original.asset_id, typed_website_lineage),
                     current.workspace_id == delivery.workspace_id,
                     current.campaign_id == delivery.campaign_id,
                     current.kind == ContentAssetKind.ARTICLE,

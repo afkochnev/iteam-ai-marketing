@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node scripts/run.mjs",
-    "test:guards": "node --test unit/read-only.test.mjs unit/inventory-optin.test.mjs",
+    "test:guards": "node --test unit/read-only.test.mjs unit/inventory-optin.test.mjs unit/maintenance-lab-policy.test.mjs unit/maintenance-optin.test.mjs unit/audit-optin.test.mjs unit/login-bootstrap-evidence.test.mjs",
     "probe": "node scripts/probe.mjs"
   },
   "devDependencies": {

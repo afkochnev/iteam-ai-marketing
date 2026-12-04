@@ -1,4 +1,5 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from html import unescape
@@ -333,7 +334,7 @@ class WordPressStudioClient:
                 **self._website_payload(replacement),
             },
         )
-        return self._post(
+        receipt = self._post(
             result,
             replacement,
             "publish",
@@ -341,6 +342,8 @@ class WordPressStudioClient:
             media_id=replacement_media_id,
             expected_url=expected_url,
         )
+        await self.verify_public_page(replacement, receipt)
+        return receipt
 
     @staticmethod
     def _website_payload(article: WordPressArticle) -> dict[str, Any]:
@@ -395,7 +398,7 @@ class WordPressStudioClient:
             fields=_post_fields(previous if previous.website is not None else replacement),
         )
         try:
-            return self._post(
+            receipt = self._post(
                 result,
                 replacement,
                 "publish",
@@ -403,6 +406,8 @@ class WordPressStudioClient:
                 media_id=replacement_media_id,
                 expected_url=expected_url,
             )
+            await self.verify_public_page(replacement, receipt)
+            return receipt
         except WordPressError as error:
             try:
                 self._post(
@@ -732,3 +737,120 @@ async def read_public_wordpress_catalog(
         if isinstance(row, dict) and target.contains_url(row.get("source_url"))
     ]
     return result
+
+
+@asynccontextmanager
+async def _anonymous_public_stream(
+    client: httpx.AsyncClient, url: str, *, params: dict[str, str] | None = None
+) -> AsyncIterator[httpx.Response]:
+    # build_request merges the client's cookie jar/default headers. Strip after
+    # that merge on EVERY request, including requests following Set-Cookie.
+    request = client.build_request("GET", url, params=params)
+    for header in ("cookie", "authorization", "proxy-authorization"):
+        request.headers.pop(header, None)
+    response = await client.send(request, auth=None, follow_redirects=False, stream=True)
+    try:
+        yield response
+    finally:
+        await response.aclose()
+
+
+async def read_public_wordpress_article(
+    client: httpx.AsyncClient,
+    target: WordPressTarget,
+    post_id: int,
+    expected_url: str,
+) -> dict[str, Any]:
+    """Fixed confirmed post ID, anonymous bounded REST read, never caller-selected URL."""
+    if (
+        type(post_id) is not int
+        or not 0 < post_id <= 2**63 - 1
+        or not target.contains_url(expected_url)
+    ):
+        raise WordPressError("WORDPRESS_OBSERVATION_SCOPE")
+    try:
+        async with _anonymous_public_stream(
+            client,
+            f"{target.url}/wp-json/wp/v2/posts/{post_id}",
+            params={
+                "_fields": "id,type,status,link,slug,title.rendered,content.rendered,modified_gmt"
+            },
+        ) as response:
+            if not response.is_success:
+                raise WordPressError("WORDPRESS_HTTP_ERROR")
+            content_bytes = bytearray()
+            async for data in response.aiter_bytes():
+                if len(content_bytes) + len(data) > MAX_RESPONSE_BYTES:
+                    raise WordPressError("WORDPRESS_RESPONSE_TOO_LARGE")
+                content_bytes.extend(data)
+            body = bytes(content_bytes)
+    except httpx.HTTPError:
+        raise WordPressError("WORDPRESS_CONNECTION_ERROR") from None
+    try:
+        row = httpx.Response(200, content=body).json()
+    except ValueError:
+        raise WordPressError("WORDPRESS_RESPONSE_INVALID") from None
+    if (
+        not isinstance(row, dict)
+        or type(row.get("id")) is not int
+        or row["id"] != post_id
+        or row.get("type") != "post"
+        or row.get("status") != "publish"
+        or row.get("link") != expected_url
+        or not target.contains_url(row.get("link"))
+    ):
+        raise WordPressError("WORDPRESS_OBSERVATION_MISMATCH")
+    content = row.get("content", {})
+    html = content.get("rendered") if isinstance(content, dict) else None
+    if not isinstance(html, str) or len(html) > 100000:
+        raise WordPressError("WORDPRESS_OBSERVATION_BODY_LIMIT")
+    page = _VerifiedPage()
+    page.feed(html)
+    return {
+        "post_id": post_id,
+        "canonical_url": expected_url,
+        "title": _public_text(row.get("title"), 500),
+        "html": html,
+        "text": " ".join("".join(page.parts).split()),
+        "links": [{"href": url, "anchor": label[:300]} for url, label in page.links[:50]],
+        "slug": _public_text(row.get("slug"), 200),
+        "modified_gmt": _public_text(row.get("modified_gmt"), 50),
+        "response_sha256": sha256(body).hexdigest(),
+        "auth": "PUBLIC_ANONYMOUS",
+        "source": "WORDPRESS_PUBLIC_REST_RENDERED",
+    }
+
+
+async def observe_public_wordpress_link(
+    client: httpx.AsyncClient,
+    target: WordPressTarget,
+    url: str,
+) -> dict[str, Any]:
+    """Callers must first bind this exact URL to a frozen server catalog entry."""
+    if not target.contains_url(url):
+        raise WordPressError("WORDPRESS_OBSERVATION_SCOPE")
+    try:
+        async with _anonymous_public_stream(client, url) as response:
+            total = 0
+            async for data in response.aiter_bytes():
+                total += len(data)
+                if total > MAX_RESPONSE_BYTES:
+                    return {
+                        "state": "NOT_OBSERVED",
+                        "reason": "RESPONSE_LIMIT",
+                        "http_status": response.status_code,
+                    }
+            status = response.status_code
+            return {
+                "state": "HTTP_OBSERVED",
+                "reason": "REACHABLE"
+                if 200 <= status < 300
+                else "NOT_FOUND"
+                if status == 404
+                else "REDIRECT_NOT_FOLLOWED"
+                if 300 <= status < 400
+                else "HTTP_ERROR",
+                "http_status": status,
+            }
+    except httpx.HTTPError:
+        return {"state": "NOT_OBSERVED", "reason": "CONNECTION_FAILED", "http_status": None}

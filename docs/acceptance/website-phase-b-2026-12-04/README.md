@@ -1,0 +1,7 @@
+# Reviewed website maintenance and retained audits
+
+This separate draft follows the read-only inventory PR #128. Maintenance acceptance is in [maintenance/README.md](maintenance/README.md), retained-audit acceptance in [audit/README.md](audit/README.md), and independent source/runtime reviews in [reviews](reviews). Operational plans, login values, credentials, raw private logs and browser storage are excluded. Both public packages have explicit manifests and exact owned-secret scans.
+
+The immutable tested Windows snapshots remain authoritative for the local runtime results. All395 integration working-runtime files match the accepted B3 snapshot byte for byte. The per-path EOL map records382 UTF-8 physical CRLF-to-LF transformations in canonical Git blobs, without binary or non-EOL normalization; raw Git byte identity is not claimed. GitHub CI tests canonical Git LF. The previously accepted B1 canonical-target test correction is retained. The additional rich-adapter test formatting has exactly the same AST.
+
+These are scoped B2/B3 slices. General external-link checks, semantic duplication/factual obsolescence/topic adequacy, real rich-image upload roundtrips, WordPress production-plugin equivalence, atomic CMS compare-and-swap and #116 web metrics remain outside this acceptance. Whole Phase B is not declared complete. Releases0045/0046 remain separate. Earlier SQL/parser, public rendering, bootstrap assertion and infrastructure failures are retained and qualified in the package histories; no UNKNOWN remote operation was replayed or silently resolved.

@@ -1,0 +1,148 @@
+{
+  "status": "PASS_INDEPENDENT_B2_FROZEN_SOURCE_REVIEW_ONLY",
+  "b2_runtime_acceptance": "NOT_ACCEPTED_PENDING_REAL_PG_WORDPRESS_AND_MUTATING_BROWSER_GATES",
+  "phase_b_done": false,
+  "created_at_utc": "2026-12-04T11:02:00.944700+00:00",
+  "reviewer": "/root/release046/review_helpers",
+  "authorship_independent": true,
+  "source_worktree": "C:\\Users\\Aleksandr\\AppData\\Local\\iTeamTransfer\\project\\website-content-manager-phase-b-workflow-20261204",
+  "branch": "codex/wcm-phase-b-workflow",
+  "head_sha_at_review": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "base_sha": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "reviewed_state": "uncommitted public source candidate; exact 28-file manifest boundary",
+  "source_manifests": {
+    "B2-BACKEND-REVIEW-FILES-v2.json": "a6f59f67349e69e2d7e983983b04b16fefe96f763359b996aed4f4f942fb3b09",
+    "B2-UI-REVIEW-FILES-v2.json": "54b6002b58d135936021da58edda5a8ea22d0d2c0c96555a72e085d13c2020d8"
+  },
+  "source_files": {
+    "backend/alembic/versions/20261204_0047_website_maintenance.py": "4f60dd592b6c171838044d433ea605c99aa738a5bd38537e8da24a89916931c0",
+    "backend/app/api/router.py": "ac079506f54f6c082c4e1d5848ee02c47c886c3931cbb1d3382fdf30d64344da",
+    "backend/app/api/website_maintenance.py": "b380f1219b88d2b15fcaefa8ea56b417bca36a2fcc73550fb31bb4f27e0a9abd",
+    "backend/app/integrations/studio_wordpress.py": "b4ee3d244165efdcaf85bc56d4f258685e7226d438163e4d8ced19a082de3248",
+    "backend/app/models/__init__.py": "fb7c8a38b6365fea82f2d6fef16eb6f8ce8ac3e65f8d6fe85ec84607c5f8e376",
+    "backend/app/models/studio_wordpress.py": "43f73823eeab7305390a6ea804392df4efa09c8e78ba1d0a130aac38003c8686",
+    "backend/app/models/website_maintenance.py": "2c2457a71abd3d72bce5206ef9377bbe6eef8b9c5f8fd3eb1368fa867250657e",
+    "backend/app/schemas/website_maintenance.py": "e5874a71d4d94124de21ff3510268dab461b0b9e51533f2cf63e2120aa847b4e",
+    "backend/app/services/studio_wordpress_revisions.py": "9318f59df866e97ce0762dc82e98d3cd84dd4fb965c4cd425168ef268f1335c4",
+    "backend/app/services/website_inventory_service.py": "8bfbdb9ddbfb0e3edcc98d24dfb6d067bcd90fbadc9b1c14033c2c4d9f541103",
+    "backend/app/services/website_maintenance_service.py": "4344b2d4a9f4add624bd6b4b0f277020672a1ca54275a23eeca6005b65fcc17a",
+    "backend/app/services/wordpress_page_placement.py": "a16af16d167f5ea28d3614380fc560d024b6b3bb66d26720eb2cf3da4ae13582",
+    "backend/app/tests/test_website_maintenance_postgres.py": "36814039d9f5ba817a4e3ffa1197d1828fa499800965e2ee7b3985ec713ebb64",
+    "backend/app/tests/test_website_maintenance_readers.py": "baf994a1f148430bbdcde5b535eed45c08bfa51b0e2dfe0820ce169c9710e019",
+    "backend/app/tests/test_website_maintenance_service.py": "05e200f29fec437ebd2e7e69fc4357e2199e6d712cb6cc9a101047576d9260ec",
+    "backend/app/tests/test_website_revision_adapter_rich.py": "043706c31891fbc09fcb28cc9dc47c21c11635b1b6e6303a1de241549f25a926",
+    "backend/app/tests/test_website_revision_work.py": "ecc9d60aa15873706ef826e41b8288fa78e4759b86ccfddcad599dc2a450b52c",
+    "backend/app/tests/website_maintenance_fixtures.py": "ba0d710a5b63f49bcc635e7d00bf7f32e6bd01de801461348aae30aa134278da",
+    "backend/app/workers/studio_wordpress_revision_worker.py": "620abb4b171dbeed38d7c76fae59f7354423a3847afdbb548d866615470f1a86",
+    "backend/app/workers/website_revision_work.py": "36199bb0a85724718fd927709bebc629abb3739a889ca3f859ac2026ef105f2f",
+    "docs/website-content-manager-phase-b-workflow.md": "09890c704a5298f3569e799b9e476488ba10f3e47e13ba9cb3db30580bb32ad7",
+    "backend/app/tests/test_website_inventory_service.py": "c569e14c877d946f2f506b775c08de5ed7f6136ea3b93bb40c6124f8af84e358",
+    "backend/app/tests/test_website_content_migration.py": "0caf76e21fa1468e4fbdf189fa046771a4c8a9a67e2dac857a858f1824fe8bc9",
+    "frontend/components/studio/website-maintenance.tsx": "0bd54e0b343b3c369ad7c4a700d58e3a98d3253cee434a098c61880cf2931640",
+    "frontend/lib/website-maintenance.ts": "026362a88b840a822f8ed8d2ba8257a701a947cea006ce3f04fb676a8c1ca95f",
+    "frontend/lib/website-inventory.ts": "53e28210688098dd0e98a7fd63108fca66700211d7086ec909f9ddb5e53a030d",
+    "frontend/tests/website-maintenance.test.tsx": "ec89fab880ff134cb44c0246e472b1e62ce104248be1eb5b0ad6bcd8b82fa369",
+    "frontend/app/campaigns/[id]/studio/page.tsx": "867fa2af8f64b3dc9a1c7b5ffb60b8803337e38db2e1faca4598b887a04946f3"
+  },
+  "context_dependencies_read": {
+    "frontend/components/studio/website-metadata.tsx": "a6cd62cc272e36e80f06189b94ac22a12d1ca206063867cbcaa86e8716da258f",
+    "frontend/lib/website-content.ts": "00a846fd2370033027f65003404f6b8ed7b7d8eb9e6f94f6ab7551356ed8c601",
+    "backend/app/services/website_inventory_projection.py": "e56bc278cb263f88491f8ff674cdcbb45a6262973c1e5beba056232def39bf0a",
+    "backend/app/services/campaign_studio_service.py": "e42686ab89001604f73cc00044282d64eb676693af38d760d6724e646d093d70",
+    "backend/app/api/dependencies.py": "fad8ec547d9002ee9f16d8bfe8d98caa7bca31a07ff80f491dbe6e8d6145e3bb",
+    "backend/app/tests/test_hypothesis_lifecycle.py": "eefcffb91139bee424d3d918f1a1d29aafdc477b1e9bd948d737cbcc4e6b365b"
+  },
+  "findings": [
+    {
+      "id": "B2-IR-01",
+      "priority": "P2",
+      "status": "CLOSED_SOURCE_AND_PURE_REGRESSION",
+      "problem": "Confirmed restore of a formerly approved CANCELLED/SUPERSEDED preparation lost inventory mapping and further maintenance eligibility.",
+      "fix": "Confirmed placement inventory reads retained_history=True and records PREPARATION_NOT_CURRENT; exact provenance checks remain in force.",
+      "paths": [
+        "backend/app/services/website_inventory_service.py",
+        "backend/app/tests/test_website_inventory_service.py",
+        "backend/app/tests/test_website_maintenance_postgres.py"
+      ],
+      "proof": "Independent pure test covers both statuses; full PG restore/inventory/subsequent capture-proposal cases prepared, not executed."
+    },
+    {
+      "id": "B2-IR-02",
+      "priority": "P2",
+      "status": "CLOSED_SOURCE_AND_EXECUTED_MOCK_REGRESSION",
+      "problem": "Reused httpx client sent a remote Set-Cookie on subsequent supposedly anonymous allowlisted link GETs.",
+      "original_reproduction": {
+        "transport": "httpx.MockTransport only",
+        "first_cookie": null,
+        "second_cookie": "wcm_probe=remote",
+        "receipt_claim": "PUBLIC_ANONYMOUS"
+      },
+      "fix": "Build each anonymous GET then remove merged Cookie/Authorization/Proxy-Authorization; send with auth=None and redirects disabled.",
+      "paths": [
+        "backend/app/integrations/studio_wordpress.py",
+        "backend/app/tests/test_website_maintenance_readers.py"
+      ],
+      "proof": "Executed chained body/link/next-link mock regression includes default auth/headers, existing jar and fresh response cookies."
+    },
+    {
+      "id": "B2-IR-03",
+      "priority": "P2",
+      "status": "CLOSED_SOURCE_AND_EXECUTED_UI_REGRESSION",
+      "problem": "Every later explicit same-scope capture reused the first successful command UUID and returned old observation without fresh read.",
+      "fix": "Retire capture intent after a confirmed successful response; preserve it on unknown/failed request retry.",
+      "paths": [
+        "frontend/components/studio/website-maintenance.tsx",
+        "frontend/tests/website-maintenance.test.tsx"
+      ],
+      "proof": "Executed UI success/same-scope capture creates distinct command IDs and observed times; failed request retry retains original ID."
+    },
+    {
+      "id": "B2-IR-04",
+      "priority": "P2",
+      "status": "CLOSED_SOURCE_AND_EXECUTED_UI_REGRESSION",
+      "problem": "UI did not expose supported approval revocation for an uncancelled UNKNOWN external result.",
+      "fix": "Expose cancel for uncancelled UNKNOWN; retain independent UNKNOWN execution evidence and explicit read-only reconciliation.",
+      "paths": [
+        "frontend/components/studio/website-maintenance.tsx",
+        "frontend/tests/website-maintenance.test.tsx"
+      ],
+      "proof": "Executed UI regression invokes exact-hash cancel, preserves UNKNOWN and still exposes reconciliation."
+    }
+  ],
+  "substantive_findings_open": [],
+  "reviewed_invariants": [
+    "Capture has fixed confirmed post identity, exact target origin/path and frozen catalog link allowlist; no caller URL; bounded bodies, reads and time; redirects/proxy inheritance disabled; anonymous request identity stripped.",
+    "Observation and proposal history are immutable and scoped to campaign, target, receipt, current revision/hash, frozen body bytes/hash and exact source/preparation lineage.",
+    "Different Studio asset IDs require same exact core ContentItem through typed source bridges; URL/title similarity grants no source identity.",
+    "Human proposal diff approval is newly bound to proposal hash/actor/time/deadline; restore additionally acknowledges historical source; execution and cancellation are separate exact requests.",
+    "Restore requires a previously published exact version on the same delivery; old Writer approval is historical evidence, not current approval.",
+    "Existing WordPress Worker only; fresh pre-POST revalidation and full authenticated old raw body/title/excerpt/taxonomy/SEO/media checks; no automatic retry after uncertain writes.",
+    "Partial/late/lost-lease receipts remain append-only evidence; cancellation/expiry does not promote late results to the successful local chain; reconciliation is GET-only.",
+    "Untrusted observation HTML and diff strings are escaped React text; capture rendering has no raw HTML, automatic external images or clickable external observation links.",
+    "Read API uses read-only repeatable snapshot dependency; migration0047 history triggers and downgrade fail closed in source."
+  ],
+  "independent_test_evidence": {
+    "B2-INDEPENDENT-HOST-TESTS-v2.json": "aebbe1f44ccca56601c2d5f3a31eace4d19842ec4dcfe02426ca85142cdfc624"
+  },
+  "author_reported_checks_not_independently_repeated": {
+    "mypy_files": 230,
+    "ruff": "PASS",
+    "frontend_tsc": "PASS",
+    "frontend_eslint": "PASS"
+  },
+  "explicit_limits": [
+    "13 prepared PostgreSQL cases were source-reviewed but NOT EXECUTED by this reviewer. Actual migration, empty downgrade/re-upgrade, populated-history refusal, contending transactions and Worker state require owner runtime evidence.",
+    "No actual WordPress requests, model/provider calls, Docker/native operations, working environment calls or private reads were performed.",
+    "16 UI tests are Vitest/JSDOM with mocked APIs, not real browser acceptance. Existing GET-only B1 inventory Playwright smoke does not prove B2 capture/approval/execution/cancel/restore.",
+    "WordPress GET-to-POST is not proven atomic compare-and-swap. Residual outside edit race remains explicitly documented.",
+    "Real isolated WordPress coverage should include typographic/HTML entity normalization as well as unchanged-text metadata drift and exact verified media/readback.",
+    "Manual terminal resolution of cancelled/expired UNKNOWN late writes remains a disclosed later slice; this review does not claim that workflow is complete.",
+    "Historical source/preparation reasons remain visible; retained provenance is not asserted current. Exact retained article/media asset versions do not imply reused original remote attachment IDs.",
+    "Frozen doc retains v1 counts91/six; v2 manifest and independent evidence give current executed98 pure/16 UI and prepared13 PG. Any doc-only follow-up changes require a refreshed source manifest before relying on its hash."
+  ],
+  "source_edits": 0,
+  "private_files_read": false,
+  "real_provider_calls": 0,
+  "real_cms_calls": 0,
+  "working_calls": 0
+}

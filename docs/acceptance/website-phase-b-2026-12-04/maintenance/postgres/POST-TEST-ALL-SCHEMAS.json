@@ -1,0 +1,425 @@
+{
+  "status": "PASS_READONLY_ALL_RETAINED_SCHEMAS_AND_TABLES_EMPTY_AFTER_V6_TESTS",
+  "created_utc": "2026-12-04T12:42:30.097494+00:00",
+  "source_head": "4ad1da753c09ef931dc05a1797b6488cc175eefb",
+  "source_digest": "c81803b2bc30785f633d138a96cf7c6d1d460149cd1924586ad0f7e8be68cb7d",
+  "container_id": "6ac252a7ddbdbc8af2e69541b91f2b57e48fdd5f39d0e631b0fb2b81f353947b",
+  "metadata": {
+    "kind": "metadata",
+    "alembic_versions": [
+      "20261204_0047"
+    ],
+    "schemas": [
+      "public"
+    ],
+    "other_database_connections": 0
+  },
+  "table_counts": [
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "activity_logs",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "agent_runs",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "agent_tools",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "agents",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "alembic_version",
+      "count": 1
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "approvals",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "campaign_kpis",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "campaign_optimization_actions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "campaign_optimization_proposals",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "campaigns",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_asset_approvals",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_asset_versions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_assets",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_derivations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_items",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_version_sources",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "content_versions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "creative_generation_jobs",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "experiment_evaluation_approvals",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "experiment_evaluation_plans",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "experiment_evaluation_results",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_analysis_sources",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_decision_analyses",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_decision_experiments",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_decisions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_events",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_experiments",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_heads",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "hypothesis_versions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "knowledge_items",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "knowledge_pack_items",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "knowledge_packs",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "knowledge_sources",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "knowledge_stores",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "legacy_external_placements",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "legacy_publication_attempts",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_context_snapshots",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_conversations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_experiment_publications",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_experiments",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_feedback",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_feedback_analyses",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_hypotheses",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "marketing_messages",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publication_claim_events",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publication_metrics_snapshots",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publication_plan_items",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publication_plans",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publication_reconciliations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "publications",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "studio_website_pages",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "studio_wordpress_deliveries",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "studio_wordpress_operations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "studio_wordpress_revisions",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "task_dependencies",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "tasks",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "tool_calls",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "users",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_model_budgets",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_model_requests",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_observations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_preparations",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_revision_proposals",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_site_snapshots",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "website_source_bridges",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "workspace_memberships",
+      "count": 0
+    },
+    {
+      "kind": "table",
+      "schema": "public",
+      "table": "workspaces",
+      "count": 0
+    }
+  ],
+  "test_summary": "254 passed in 242.55s (0:04:02)",
+  "all_retained_test_schemas_included": true,
+  "reset_or_drop_or_truncate": false,
+  "sql_sha256": "309d83a165f49c49adf30bb142d3138d573063c7b59759ced38f1d0d423e9a72"
+}

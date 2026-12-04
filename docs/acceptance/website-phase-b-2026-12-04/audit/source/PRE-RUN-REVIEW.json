@@ -1,0 +1,110 @@
+{
+  "status": "FROZEN_B3_FOR_INDEPENDENT_FINAL_API_UI_AND_GUARD_REVIEW",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "pure3_and_integration18_exact_previous_verified_bytes": true,
+  "files": [
+    {
+      "path": "docs/website-content-manager-phase-b-audit.md",
+      "sha256": "46fd4b9e8925d0e534d69b17639b06cac3f1b8e47f1efe74f7503c26ea789d4f"
+    },
+    {
+      "path": "backend/app/services/website_audit_projection.py",
+      "sha256": "eb093d85e474ffa941c08fc5e3555fa9bfd4ed30c5157db6156f96635307b247"
+    },
+    {
+      "path": "backend/app/tests/test_website_audit_projection.py",
+      "sha256": "2470fc2e70a4dc53b66a0bd475bbb449ad2fb902a333dd71386b71241e398825"
+    },
+    {
+      "path": ".github/workflows/browser-e2e.yml",
+      "sha256": "c52f27b83fbd1f2d37677538a46eca6691d03d12ffe9c1fc348bea134f87ac58"
+    },
+    {
+      "path": "backend/app/api/router.py",
+      "sha256": "9a020c0bc85fd36949176d035f03b3f8addd827e520c0131639431b8c70c6213"
+    },
+    {
+      "path": "backend/app/api/website_audit.py",
+      "sha256": "e5ab4f91071d9c49d1fa768bb42cb3e6ba21ea2d41db2059db48167d405a60f2"
+    },
+    {
+      "path": "backend/app/schemas/website_audit.py",
+      "sha256": "94f62b372c0093bde4b5cc77f91dd69fdaebd774975f8ff973b81f989db80c9d"
+    },
+    {
+      "path": "backend/app/services/website_audit_service.py",
+      "sha256": "6afc2a04c381d6534e767f85075d5c2ae67a830e732a01462b101087fd488834"
+    },
+    {
+      "path": "backend/app/tests/test_website_audit_postgres.py",
+      "sha256": "912cb833e476d9ea1b8f1790fc9a719c034858eb38e795813ad85fe581740f12"
+    },
+    {
+      "path": "backend/app/tests/test_website_audit_service.py",
+      "sha256": "741d41476d6cf55440530b03aafc5858ff6d03c39e6646be2b0b01c66024425d"
+    },
+    {
+      "path": "docs/website-content-manager-phase-b-audit-integration.md",
+      "sha256": "fabf0fe323b48719e0d77b5bebbfea3543450373e1cfa21dc1efa6201332b765"
+    },
+    {
+      "path": "e2e/lib/read-only.mjs",
+      "sha256": "c90b2f3d86cbf75021311363afff2d6e949129bbbe42e56fe9cecbd5cb662763"
+    },
+    {
+      "path": "e2e/package.json",
+      "sha256": "88200760aa34d720e5622dd9dfc259185f379871b6cd77bb09650fb948c68e0b"
+    },
+    {
+      "path": "e2e/specs/website-audit.spec.mjs",
+      "sha256": "96b6a2550e3f66e7ef79ade737c10426fba0c0dcf7fa3b317947c4ad808b2578"
+    },
+    {
+      "path": "e2e/unit/audit-optin.test.mjs",
+      "sha256": "1a0a8ba207831b14e0e3307785986df63fb813c4b879e1e94ee86d4894bf6d8a"
+    },
+    {
+      "path": "e2e/unit/read-only.test.mjs",
+      "sha256": "abf34c0fd1408e68783996719d71a502b4335bd9c642a4d3bc4cb3ab1b9f2c9e"
+    },
+    {
+      "path": "frontend/app/campaigns/[id]/studio/page.tsx",
+      "sha256": "edaf8975731149b3c63ad79f58e0c14418c4ae39b240ba357e9d3ed0929f8ca7"
+    },
+    {
+      "path": "frontend/components/studio/website-audit.tsx",
+      "sha256": "8cb1e0b1f9570f9119bdea9a80e6c19d11f5eedd7acfb192f4884b0a926dfa4f"
+    },
+    {
+      "path": "frontend/lib/website-audit.ts",
+      "sha256": "64049f306643b116349130014c31b925e68fcdefa271ccdc55adfa2dbf89b435"
+    },
+    {
+      "path": "frontend/tests/website-audit-api.test.ts",
+      "sha256": "d832b0a0587c4f8bd6524f538c52c572b3cb06aa451efaad849861ed90006f51"
+    },
+    {
+      "path": "frontend/tests/website-audit.test.tsx",
+      "sha256": "5e4e80bc69349108a059cbdda518225bdfb2fa0e25aa1e75763ee58c2e7ffa16"
+    }
+  ],
+  "b2_critical_migration": {
+    "path": "backend/alembic/versions/20261204_0047_website_maintenance.py",
+    "sha256": "d52f71843b7e7bb1e225651570c6c3c9acaa2ac2c51c498e44b10e36d37f0186"
+  },
+  "proposed_runtime": {
+    "api_port": 18049,
+    "frontend_port": 13049,
+    "scope_nonce": "a3cd5cfab0754e889391e17e48f07825",
+    "test_postgres": "NEW_B3_OWNED_DISPOSABLE_SERVER_NO_B2_RECORDS",
+    "browser_database": "EXACT_ACCEPTED_B2_99af38bc1f01_OWNED_SERVER",
+    "database_read_authority": "New SELECT-only role/default_transaction_read_only in owned fixture; no business writes",
+    "cms_or_model_credentials": false,
+    "worker_or_scheduler": false,
+    "network_reads": "Browser/API loopback and exact owned PostgreSQL/Redis only; no WordPress forwarder",
+    "source_allowlist": "Exact accepted B2-PUBLIC-HANDOFF.json observation IDs/hashes and runtime evidence SHA",
+    "preservation": "All67 public fingerprints before/after; exact scoped cleanup; no existing data deletion"
+  },
+  "browser_native_not_started": true
+}

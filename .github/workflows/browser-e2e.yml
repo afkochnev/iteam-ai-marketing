@@ -55,7 +55,7 @@ jobs:
         working-directory: e2e
         run: npx playwright install --with-deps chromium
       - name: Network guard safety tests
-        run: node --test e2e/unit/read-only.test.mjs e2e/unit/inventory-optin.test.mjs
+        run: node --test e2e/unit/read-only.test.mjs e2e/unit/inventory-optin.test.mjs e2e/unit/maintenance-lab-policy.test.mjs e2e/unit/maintenance-optin.test.mjs e2e/unit/audit-optin.test.mjs e2e/unit/login-bootstrap-evidence.test.mjs
       - name: Real frontend and API on deterministic isolated fixtures
         run: python scripts/acceptance/run_browser_ci.py
       - name: Upload safe browser evidence

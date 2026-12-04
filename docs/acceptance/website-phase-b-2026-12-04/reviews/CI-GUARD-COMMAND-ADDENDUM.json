@@ -1,0 +1,15 @@
+{
+  "status": "PASS_TEST_ONLY_CI_COMMAND_INCLUDES_EXISTING_NEGATIVE_CASES",
+  "previous_reviewed_head": "1091da2d2dde941ee4f72807f01bbbcff88c737d",
+  "command_fix_head": "04de2135c74fa8c01460d4f54f9b3fdd2fc38ad1",
+  "path": "e2e/package.json",
+  "before": "node --test unit/read-only.test.mjs unit/inventory-optin.test.mjs unit/maintenance-lab-policy.test.mjs unit/maintenance-optin.test.mjs unit/audit-optin.test.mjs",
+  "after": "node --test unit/read-only.test.mjs unit/inventory-optin.test.mjs unit/maintenance-lab-policy.test.mjs unit/maintenance-optin.test.mjs unit/audit-optin.test.mjs unit/login-bootstrap-evidence.test.mjs",
+  "configured_command_actual_result": "57 passed, 0 failed, 0 skipped",
+  "existing_bootstrap_tests": 13,
+  "new_test_code": false,
+  "lockfile_changed": false,
+  "production_files_changed": 0,
+  "accepted_runtime_source_changed": false,
+  "test_file_sha256": "da8ff77f91069dca47a00798d0738c1366b2fa3e37953fabb3cd7a13102e2000"
+}

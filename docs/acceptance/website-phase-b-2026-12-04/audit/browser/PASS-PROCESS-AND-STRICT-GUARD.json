@@ -1,0 +1,21 @@
+{
+  "status": "PASS_BROWSER_AND_STRICT_EXPECTED_BOOTSTRAP_ONLY",
+  "completed_utc": "2026-12-04T13:21:45.377361+00:00",
+  "exit_code": 0,
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "accepted_runtime_evidence_sha256": "d9b38092d15fb558efe84e88a28b08b3dbe5574f2cdbe985dc449ef918463a49",
+  "browser_report_sha256": "f732e8d2947b539526a2339aacfe3a3de3009883118c28a3ab8ccd844e3c35bc",
+  "browser_log_sha256": "cf92597fc0095b1d9c033556f859381600ffb0a8c82c83b9dfb62f1aa5952907",
+  "frontend_owned_pid": 28624,
+  "frontend_exit_code": 1,
+  "frontend_closed": true,
+  "cms_http_calls": 0,
+  "working_calls": 0,
+  "model_provider_calls": 0,
+  "strict_one_expected_prelogin401": true,
+  "no_postlogin_or_other_http_errors": true,
+  "no_business_http_writes": true,
+  "source_allowlist_verified": true,
+  "saved_cookie_storage_har_trace": false
+}

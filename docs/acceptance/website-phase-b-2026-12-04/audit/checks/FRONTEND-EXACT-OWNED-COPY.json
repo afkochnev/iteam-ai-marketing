@@ -1,0 +1,11 @@
+{
+  "status": "EXACT_FROZEN_FRONTEND_SOURCE_IN_NEW_DIRECTORY_WITH_OWNED_DEPENDENCIES",
+  "source_files": 140,
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "robocopy_exit_code": 1,
+  "copy_stdout_sha256": "7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+  "original_failed_turbopack_build_retained": true,
+  "previous_source_or_dependencies_deleted_or_moved": false,
+  "lockfile_sha256": "da76b409acea83c5b32276915a8f8bb08f141ca52f24e923f2a54857b6977378"
+}
