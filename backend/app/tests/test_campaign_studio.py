@@ -47,6 +47,7 @@ from app.models.creative_generation import CreativeGenerationStatus
 from app.models.studio_wordpress import StudioWordPressDelivery, StudioWordPressOperation
 from app.models.user import User, UserRole
 from app.models.workspace import DEFAULT_WORKSPACE_ID, Workspace, WorkspaceMembership, WorkspaceRole
+from app.services.analysis_freshness import sha256 as snapshot_sha256
 from app.services.creative_generation_service import CreativeGenerationService
 from app.services.studio_wordpress import configured_wordpress_target
 from app.workers import creative_generation_tasks, studio_wordpress_worker
@@ -1427,6 +1428,8 @@ async def test_studio_reconciles_writes_on_a_real_wordpress_site(
         assert original_placement == {
             "placement_id": original_placement["placement_id"],
             "site_url": target.url,
+            "server_target_id": "wp:"
+            + snapshot_sha256({"url": target.url, "author_id": target.author_id})[:32],
             "post_id": post_id,
             "canonical_url": published["remote_url"],
             "article_asset_id": approved.json()["asset_id"],

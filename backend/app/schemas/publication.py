@@ -195,6 +195,7 @@ class CampaignPerformanceResponse(BaseModel):
 class WordPressPagePlacement(BaseModel):
     placement_id: UUID
     site_url: str
+    server_target_id: str | None = None
     post_id: str
     canonical_url: str
     article_asset_id: UUID
@@ -208,4 +209,5 @@ class WordPressPagePlacement(BaseModel):
 
 class CampaignWordPressPerformanceResponse(BaseModel):
     placements: list[WordPressPagePlacement] = Field(default_factory=list)
+    source_limit_reached: bool = False
     analytics_status: Literal["not_configured"] = "not_configured"

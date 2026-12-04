@@ -1,0 +1,18 @@
+{
+  "status": "PASS_ROOT_INDEPENDENT_B1_PUBLIC_PACKAGE_INTEGRITY_AND_DISPOSABLE_SECRET_SCAN",
+  "observed_utc": "2026-12-04T10:46:49.994796+00:00",
+  "source_sha": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "source_digest": "fae6a66a3e0b05d8b2ff2a095bd676ce326d5c289c5256b72670509db20ce77e",
+  "archive_sha256": "d1f6b6af45279f0e13eb87f0914559da773186fc488a3ac216d928739158120e",
+  "archive_bytes": 234941,
+  "payload_files": 22,
+  "zip_files": 23,
+  "allowlist_sha256": "a0b2d68b61434abc6f7c2ddd3c06e4c17481d47303e2711990b12f41cbde51f0",
+  "operational_values_scanned_in_ram_only": 4,
+  "secret_values_printed_or_exported": false,
+  "working_private_files_read": 0,
+  "working_calls": 0,
+  "actual_runtime_product_scope": "Read-only inventory slice accepted under4fc7; final PR harness-only head/equivalence/CI pending",
+  "whole_stage_b_complete": false,
+  "merge_authorized": false
+}
