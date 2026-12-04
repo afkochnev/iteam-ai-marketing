@@ -15,6 +15,7 @@ from app.models.studio_wordpress import (
 )
 from app.models.workspace import DEFAULT_WORKSPACE_ID
 from app.schemas.publication import CampaignWordPressPerformanceResponse, WordPressPagePlacement
+from app.services.analysis_freshness import sha256
 from app.services.campaign_studio_service import CampaignStudioService
 
 
@@ -22,7 +23,11 @@ class WordPressPagePlacementService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def read(self, user_id: UUID, campaign_id: UUID) -> CampaignWordPressPerformanceResponse:
+    async def read(
+        self, user_id: UUID, campaign_id: UUID, *, limit: int | None = None
+    ) -> CampaignWordPressPerformanceResponse:
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 101):
+            raise ValueError("Bounded placement limit must be between 1 and 101")
         await CampaignStudioService(self.session).require_campaign_access(user_id, campaign_id)
 
         delivery = StudioWordPressDelivery
@@ -42,7 +47,7 @@ class WordPressPagePlacementService:
             .exists()
         )
 
-        rows = await self.session.execute(
+        statement = (
             select(
                 delivery.id.label("placement_id"),
                 delivery.target_url.label("site_url"),
@@ -91,6 +96,9 @@ class WordPressPagePlacementService:
             )
             .order_by(publish.finished_at.desc(), delivery.id)
         )
+        if limit is not None:
+            statement = statement.limit(limit)
+        rows = list(await self.session.execute(statement))
         placements = []
         for row in rows:
             target = WordPressTarget.from_config(row.site_url, row.author_id)
@@ -100,6 +108,8 @@ class WordPressPagePlacementService:
                 WordPressPagePlacement(
                     placement_id=row.placement_id,
                     site_url=target.url,
+                    server_target_id="wp:"
+                    + sha256({"url": target.url, "author_id": target.author_id})[:32],
                     post_id=str(row.post_id),
                     canonical_url=row.canonical_url,
                     article_asset_id=row.article_asset_id,
@@ -111,4 +121,7 @@ class WordPressPagePlacementService:
                     published_at=row.published_at,
                 )
             )
-        return CampaignWordPressPerformanceResponse(placements=placements)
+        return CampaignWordPressPerformanceResponse(
+            placements=placements,
+            source_limit_reached=limit is not None and len(rows) >= limit,
+        )
