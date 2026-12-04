@@ -1,0 +1,35 @@
+{
+  "status": "LOCAL_CI_ONLY_ENTRYPOINT_CORRECTION_ACTUAL_CI_PENDING",
+  "recorded_at_utc": "2026-12-04T14:04:27.582Z",
+  "observed_remote_head": "9d08f5e1f52f2b65ca6c06beac31527a1f09b5fc",
+  "observed_remote_tree": "b80777cd4d92d306e424e0f8872e9bdd15896d1e",
+  "actual_prior_browser_run": {
+    "url": "https://github.com/afkochnev/iteam-ai-marketing/actions/runs/47349219475",
+    "conclusion": "success",
+    "network_guard_tests": 44,
+    "failed": 0,
+    "log_job_id": 145096933271
+  },
+  "finding": "The successful workflow invokes an explicit node --test list. The independently tested e2e/package.json test:guards entrypoint contains all 57 tests, but this workflow list omits the existing 13 bootstrap cases.",
+  "change": {
+    "path": ".github/workflows/browser-e2e.yml",
+    "kind": "Append exactly one existing test file to the actual workflow command",
+    "appended": "e2e/unit/login-bootstrap-evidence.test.mjs",
+    "new_test_code": false,
+    "product_files_changed": 0
+  },
+  "local_exact_workflow_command": {
+    "command": "node --test e2e/unit/read-only.test.mjs e2e/unit/inventory-optin.test.mjs e2e/unit/maintenance-lab-policy.test.mjs e2e/unit/maintenance-optin.test.mjs e2e/unit/audit-optin.test.mjs e2e/unit/login-bootstrap-evidence.test.mjs",
+    "exit_code": 0,
+    "passed": 57,
+    "failed": 0,
+    "skipped": 0
+  },
+  "acceptance_boundary": {
+    "runtime395_preserved": true,
+    "accepted777_snapshot_immutable": true,
+    "original_public_archives_unchanged": true,
+    "earlier_successful44_retained": true,
+    "new_actual_ci57": "PENDING"
+  }
+}
