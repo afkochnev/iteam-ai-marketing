@@ -1,7 +1,7 @@
 # Disposable acceptance image. Production image intentionally has no pytest/dev dependencies.
 FROM python:3.12-slim
 ARG BUILD_SHA=unknown
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BUILD_SHA=$BUILD_SHA
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BUILD_SHA=$BUILD_SHA PYTHONPATH=/app/backend
 WORKDIR /app/backend
 COPY backend/requirements.lock backend/requirements-dev.lock ./
 RUN pip install --no-cache-dir -r requirements-dev.lock

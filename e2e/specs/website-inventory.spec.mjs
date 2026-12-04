@@ -9,14 +9,16 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 test('stored website inventory preserves exact provenance and truthful partial observations', async () => {
-  test.skip(process.env.ITEAM_E2E_ISOLATED !== '1', 'Disposable loopback lab only.');
+  test.skip(process.env.ITEAM_E2E_WCM_INVENTORY !== '1', 'Dedicated nonce-owned inventory lab opt-in only.');
+  if (process.env.ITEAM_E2E_ISOLATED !== '1') throw Error('EXPLICIT_DISPOSABLE_INVENTORY_LAB_REQUIRED');
   const campaign = process.env.INVENTORY_LAB_CAMPAIGN_ID || '';
   const nonce = process.env.ITEAM_WCM_B_DISPOSABLE || '';
   const sourceDigest = process.env.INVENTORY_LAB_SOURCE_DIGEST || '';
   const sourceSha = process.env.INVENTORY_LAB_SOURCE_SHA || '';
-  const front = new URL(process.env.ITEAM_E2E_FRONTEND_URL || '');
-  const api = new URL(process.env.ITEAM_E2E_API_URL || '');
   if (!uuid.test(campaign) || !/^[0-9a-f]{32}$/u.test(nonce) || !/^[0-9a-f]{64}$/u.test(sourceDigest) || !/^[0-9a-f]{40}$/u.test(sourceSha) || process.env.ITEAM_E2E_STORAGE_STATE) throw Error('EXACT_DISPOSABLE_INVENTORY_SCOPE_REQUIRED');
+  let front, api;
+  try { front = new URL(process.env.ITEAM_E2E_FRONTEND_URL || ''); api = new URL(process.env.ITEAM_E2E_API_URL || ''); }
+  catch { throw Error('EXACT_LOOPBACK_URLS_REQUIRED'); }
   for (const value of [front, api]) {
     if (value.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(value.hostname) || !value.port || ['3000', '8000', '80', '443'].includes(value.port) || Number(value.port) < 1024 || value.username || value.password || value.search || value.hash) throw Error('ISOLATED_LOOPBACK_PORT_REQUIRED');
   }

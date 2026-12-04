@@ -1,0 +1,63 @@
+{
+  "status": "PASS_FIRST_INVENTORY_SLICE_ACTUAL_ISOLATED_API_POSTGRES_REDIS_DESKTOP_MOBILE",
+  "observed_utc": "2026-12-04T10:19:35.267945+00:00",
+  "source_sha": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "source_tree": "353275eb75d4e070d95eb4ca35cd875971c7893b",
+  "source_digest": "fae6a66a3e0b05d8b2ff2a095bd676ce326d5c289c5256b72670509db20ce77e",
+  "copied_public_files": 717,
+  "original_plan_sha256": "d2e06d9263dc4c178db5f2a834903ed0ff766802a09316ea3da319e098711b49",
+  "test_image_id": "sha256:3edc72a7327c359d92b48d885ff43c41bb835fa1303226831eaa11558d428f15",
+  "real_postgresql_redis_tests_passed": 90,
+  "frontend_build": "PASS_FROZEN_LOOPBACK_FRONTEND_BUILD",
+  "actual_playwright_scenarios": [
+    "desktop1440x1100",
+    "mobile390x844_with_no_document_horizontal_overflow"
+  ],
+  "actual_normal_form_login_each_scenario": true,
+  "api_response_mocks": 0,
+  "visual_review": "Root viewed both PNGs: readable managed/unverified cards, truthful unknowns, no update/restore controls. Element screenshots contain sticky navigation; they are not whole-page layout captures.",
+  "preservation": {
+    "desktop_original_seed_tables": 9,
+    "mobile_all_public_tables": 65,
+    "mobile_all_tables_unchanged": true,
+    "scope": "The extra full-table diagnostic failed before producing a desktop baseline. The original seed baseline proves nine tables across desktop; the separate full65 comparison applies to the complete mobile followup. No broader before/after claim."
+  },
+  "retained_infrastructure_failures": [
+    "Default network pool exhausted before resource creation; explicit nonoverlapping internal subnet recorded.",
+    "Absolute seed script lacked module path; failed before app import; one reviewed PYTHONPATH continuation, no migration/pytest repeat.",
+    "Docker internal network suppressed port publication; fixed native localhost Docker-exec read ingress, no external Docker network.",
+    "First native helper session closed on stdin EOF without requests; later interactive session completed both scenarios."
+  ],
+  "actual_model_calls": 0,
+  "actual_cms_calls": 0,
+  "working_mutations": 0,
+  "browser_cookie_storage_trace_har_exported": false,
+  "api_and_frontend_and_owned_datastores_stopped": true,
+  "resources_deleted": 0,
+  "protected_synthetic_sql_checkpoint_bytes": 357643,
+  "evidence": {
+    "NETWORK-ADDRESS-AMENDMENT.json": "727e77fbc329efe704983df3b90a647683c009031d5bf969fbb735af21c35009",
+    "MODULE-PATH-AMENDMENT.json": "8501899b0ef11d038dea971559c0f665b5c18153c6c7a991d6f6f6490cb4e061",
+    "NATIVE-LOOPBACK-SERVICES.json": "2ae32b59b878a31f40abb8cb3c43dfd02ba8cc32cad6d6bbe91aac1083baa40a",
+    "NATIVE-LOOPBACK-SERVICES-2.json": "cbf3abd17bc97835052b96a37e6a8738a0edf19968ea3de92c47d3f388393186",
+    "evidence/pytest.log": "15e5afc7c1038c564950730672b977c9d820b33beb9d13d39cf12883cdcdab7b",
+    "evidence/migration.log": "e666c0d639abb0d51b2a3f9713facafa27ea677028460d7b28cfeda8927955b2",
+    "evidence/BROWSER-SEED.json": "9f3117cf4c7700ccc6e0235fd9b14ca760037beea84f3aced4c53164c8a60291",
+    "evidence/FRONTEND-BUILD.json": "37b1a0c7b9e84eeded813f93c9921ed03188f2b10b2092962c06a6f417e027a1",
+    "evidence/API-INGRESS-RECONCILIATION.json": "124f5c51a949a7e9e874fdd648ed2d43c5da647624f045c3768ccee7c080ccd1",
+    "evidence/DESKTOP-ORIGINAL-SEED-PRESERVATION.json": "97c44e8e905ae926cbc55261580b3bd31900c97b0dd911dbef9a292df2a3e78e",
+    "evidence/FULL-PUBLIC-FINGERPRINTS-BEFORE.json": "c272e574d637dc965d9a9e5286ac6299f9214a4c73b020b9cfa69e2506c96619",
+    "evidence/FULL-PUBLIC-FINGERPRINTS-AFTER.json": "5c9b89d0dd2d6b1d784d4d2b63bda7c2eed4ee294b8a9b3674adcd0ff1205aee",
+    "evidence/LAB-CLOSURE.json": "a263ef98b20c3b09941f926d0275667bdee6179670a51d689e9c45cfdf234b10",
+    "browser-1/website-inventory.json": "fe8fae4033bc9d6580ee80324752f9aecefa75003f33e3070a78052080b6a778",
+    "browser-1/website-inventory.png": "a5c559d35dc631bd22894ea6197666fa022d68fea8993440894a2d8966a85a04",
+    "browser-mobile-1/website-inventory.json": "f268cb213fde8249ece23ef3109faaabb4ed9905e29242eaa5662ebb725bcdb4",
+    "browser-mobile-1/website-inventory.png": "c3f876a4b268f388f18b13842ced44475aea1aaf4a23b420a47e2952d62193f0",
+    "mobile-tests/inventory-mobile.spec.mjs": "a8fb9782dacd01fc825901e6660c427d698819e44ee8f71a23bc7ac150882721",
+    "mobile-playwright.config.mjs": "82cb58ea8710fb0f32e83315b2ed1684e8a7bd354acb57ccb86d5b813538c16e"
+  },
+  "release_scope": "First read-only inventory slice only; body/link capture, proposals, approved update/restore are subsequent B work.",
+  "full_phase_b_complete": false,
+  "github_ci": "PENDING_FINAL_HARNESS_ONLY_HEAD_AND_PR",
+  "next_head_rule": "Only harness/docs/opt-in compatibility changes; all backend/frontend runtime product files must remain byte-identical to this accepted source."
+}

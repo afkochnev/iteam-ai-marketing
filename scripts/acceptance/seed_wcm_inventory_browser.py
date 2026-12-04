@@ -72,24 +72,30 @@ def guard() -> str:
     return nonce
 
 
+def quoted_identifier(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
 async def fingerprints(session):
     from sqlalchemy import text
 
     result = {}
-    for table in (
-        "tasks",
-        "agent_runs",
-        "website_preparations",
-        "website_site_snapshots",
-        "website_source_bridges",
-        "website_model_budgets",
-        "website_model_requests",
-        "studio_wordpress_operations",
-        "studio_wordpress_revisions",
-    ):
-        # Names are a closed application-owned list, never user/model input.
+    tables = list(
+        await session.scalars(
+            text(
+                "SELECT tablename FROM pg_catalog.pg_tables "
+                "WHERE schemaname = :schema ORDER BY tablename"
+            ),
+            {"schema": "public"},
+        )
+    )
+    for table in tables:
+        # Identifiers come only from the scoped catalog and are quoted, never interpolated as SQL.
+        relation = quoted_identifier("public") + "." + quoted_identifier(table)
         rows = list(
-            await session.scalars(text(f"SELECT row_to_json(t)::text FROM {table} t"))
+            await session.scalars(
+                text(f"SELECT row_to_json(t)::text FROM {relation} AS t")
+            )
         )
         result[table] = {
             "rows": len(rows),
@@ -134,6 +140,12 @@ async def run(verify: bool):
             scope.user.email = synthetic_email(nonce)
             scope.user.password_hash = hash_password(password)
             await session.commit()
+            await session.connection(
+                execution_options={
+                    "isolation_level": "REPEATABLE READ",
+                    "postgresql_readonly": True,
+                }
+            )
             print(
                 json.dumps(
                     {

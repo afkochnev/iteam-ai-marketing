@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import secrets
@@ -19,7 +20,21 @@ def sha(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def prepare(output: Path, api_port: int, frontend_port: int) -> dict:
+def validated_subnet(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        network = ipaddress.ip_network(value, strict=True)
+    except ValueError:
+        raise RuntimeError("REVIEWED_PRIVATE_SUBNET_REQUIRED") from None
+    if (network.version != 4 or not network.is_private or network.is_loopback
+        or network.is_link_local or not 16 <= network.prefixlen <= 28):
+        raise RuntimeError("REVIEWED_PRIVATE_SUBNET_REQUIRED")
+    return str(network)
+
+
+def prepare(output: Path, api_port: int, frontend_port: int, network_subnet: str | None = None) -> dict:
+    subnet = validated_subnet(network_subnet)
     if output.exists() or output.parent.resolve() != ROOT.parent.resolve():
         raise RuntimeError("NEW_SIBLING_PUBLIC_LAB_DIRECTORY_REQUIRED")
     if api_port == frontend_port or any(
@@ -87,6 +102,7 @@ def prepare(output: Path, api_port: int, frontend_port: int) -> dict:
     db_url = f"postgresql+asyncpg://wcm_b:{synthetic_password}@{pg}:5432/{database}"
     env = {
         "APP_ENV": "test",
+        "PYTHONPATH": "/app/backend",
         "RUNTIME_ADMISSION_MODE": "active",
         "ITEAM_WCM_B_DISPOSABLE": nonce,
         "DATABASE_URL": db_url,
@@ -137,6 +153,7 @@ def prepare(output: Path, api_port: int, frontend_port: int) -> dict:
         "environment": env,
         "api_port": api_port,
         "frontend_port": frontend_port,
+        "selected_network_subnet": subnet,
         "commands": {
             "build_test_image": [
                 "docker",
@@ -289,6 +306,9 @@ def prepare(output: Path, api_port: int, frontend_port: int) -> dict:
             "Keep operational environment/login values local; do not include LAB-PLAN or login values in public PR/evidence while the lab exists.",
         ],
     }
+    if subnet is not None:
+        plan["commands"]["create_internal_network"][-1:-1] = ["--subnet", subnet]
+        plan["execution_rules"].append("Root must prove this explicit private subnet does not overlap observed networks before creation; preparation makes no overlap claim.")
     for command in plan["commands"].values():
         command[1:1] = ["--context", "desktop-linux"]
     path = output / "LAB-PLAN.json"
@@ -310,11 +330,12 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--api-port", type=int, default=18047)
     parser.add_argument("--frontend-port", type=int, default=13047)
+    parser.add_argument("--network-subnet", help="Reviewed new private subnet after root overlap check; no automatic retry")
     arguments = parser.parse_args()
     print(
         json.dumps(
             prepare(
-                arguments.output.resolve(), arguments.api_port, arguments.frontend_port
+                arguments.output.resolve(), arguments.api_port, arguments.frontend_port, arguments.network_subnet
             )
         )
     )
