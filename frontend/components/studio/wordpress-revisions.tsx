@@ -1,4 +1,5 @@
 "use client";
+import { wordpressResultFailure } from "@/lib/user-errors";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { FriendlyError } from "@/components/friendly-error";
@@ -151,6 +152,8 @@ export function StudioWordPressRevisions({
                 <li key={revision.id}>
                   <p><strong>{revision.mode === "restore" ? "Восстановление" : "Обновление"} до v{revision.version_number}</strong> · {revision.title}</p>
                   <time dateTime={revision.requested_at}>{formatDateTime(revision.requested_at)}</time>
+                  {wordpressResultFailure(revision.failure_code) && <p>{wordpressResultFailure(revision.failure_code)}</p>}
+                  {wordpressResultFailure(revision.reconciliation_failure_code) && <p>{wordpressResultFailure(revision.reconciliation_failure_code)}</p>}
                   <p role="status">
                     {revision.phase === "image" && "Иллюстрация · "}
                     {revision.reconciliation_pending ? "Сверка запрошена" : REVISION_STATES[revision.status]}

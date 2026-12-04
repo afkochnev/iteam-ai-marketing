@@ -107,9 +107,18 @@ class StudioWordPressRevisionService(StudioWordPressService):
                 409,
             )
 
-        approved, _ = await read_approved_website_article(
+        approved, replacement_payload = await read_approved_website_article(
             self.studio, user_id, campaign_id, confirmation.article_version_id
         )
+        _, original_payload = await read_approved_website_article(
+            self.studio, user_id, campaign_id, original.id
+        )
+        if original_payload.website is not None or replacement_payload.website is not None:
+            raise AppError(
+                "WEBSITE_CONTENT_REVISION_PHASE_B",
+                "Обновление подготовленных страниц будет доступно на этапе B; история сохранена.",
+                409,
+            )
         if approved.asset_id != original.asset_id:
             raise AppError("WORDPRESS_REVISION_ASSET", "Выберите версию этой статьи.", 409)
         current_version_id = current.article_version_id if current else original.id

@@ -62,6 +62,13 @@ from app.models.studio_wordpress import (
 )
 from app.models.task import Task, TaskDependency, TaskPriority, TaskStatus, TaskType
 from app.models.user import User, UserRole
+from app.models.website_content import (  # noqa: F401
+    WebsiteModelBudget,
+    WebsiteModelRequest,
+    WebsitePreparation,
+    WebsiteSiteSnapshot,
+    WebsiteSourceBridge,
+)
 from app.models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 
 __all__ = [

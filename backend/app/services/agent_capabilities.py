@@ -77,7 +77,9 @@ def capability_contract(agent: Agent) -> AgentCapabilityContract:
         workflows=workflows,
         # Unstructured historical MANUAL tasks retain their registered subset.
         # Director chat and typed analyst/planner paths always have tools=[].
-        legacy_manual_sdk_tools=tool_registry.select_names(enabled, TaskType.MANUAL),
+        legacy_manual_sdk_tools=[]
+        if agent.slug == "website_content_manager" or agent.role == "website_content_manager"
+        else tool_registry.select_names(enabled, TaskType.MANUAL),
     )
 
 

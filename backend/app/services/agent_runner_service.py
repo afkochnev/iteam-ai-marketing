@@ -1,10 +1,13 @@
 import asyncio
+import json
 import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
+import httpx
 from agents import OpenAIResponsesModel, RunConfig, Runner
 from agents.exceptions import MaxTurnsExceeded, ModelBehaviorError
 from openai import APITimeoutError, AsyncOpenAI
@@ -14,6 +17,7 @@ from app.agents.factory import AgentRuntimeContext, AgentSnapshot, create_runtim
 from app.agents.output_registry import output_type_registry
 from app.agents.tool_registry import tool_registry
 from app.core.config import settings
+from app.core.errors import AppError
 from app.core.redaction import redact_text
 from app.core.runtime_admission import require_active_runtime
 from app.models.task import TaskType
@@ -21,6 +25,107 @@ from app.schemas.agent_outputs import SingleSocialPostResult
 
 logger = logging.getLogger(__name__)
 MAX_OUTPUT_REPAIR_ATTEMPTS = 2
+
+
+async def _guard_wcm_transport(
+    request: httpx.Request, state: dict[str, Any], context: AgentRuntimeContext, model: str
+) -> None:
+    try:
+        await _check_wcm_transport(request, state, context, model)
+    except AgentRuntimeError as error:
+        if context.session_factory is not None:
+            from app.services.analysis_response_evidence import append_response_event
+
+            limits = getattr(state.get("model"), "_wcm_limits", None) or {}
+            async with context.session_factory() as session:
+                await append_response_event(
+                    session,
+                    context.agent_run_id,
+                    {
+                        "event_type": "WCM_TRANSPORT_REJECTED",
+                        "error_code": error.code,
+                        "root_budget_id": limits.get("root_budget_id"),
+                        "request_number": limits.get("ordinal"),
+                        "wire_bytes": len(request.content),
+                        "recorded_at": datetime.now(UTC).isoformat(),
+                    },
+                )
+        raise
+
+
+async def _check_wcm_transport(
+    request: httpx.Request, state: dict[str, Any], context: AgentRuntimeContext, model: str
+) -> None:
+    """Last pre-I/O fence over the real SDK JSON, with no redirects/retries."""
+    instrumented = state.get("model")
+    limits = getattr(instrumented, "_wcm_limits", None)
+    if not limits or context.session_factory is None:
+        raise AgentRuntimeError(
+            "WCM_COST_CONSENT_REQUIRED", "No durable transport reservation exists."
+        )
+    ordinal = int(limits["ordinal"])
+    if ordinal in state["sent_ordinals"]:
+        raise AgentRuntimeError(
+            "WCM_TRANSPORT_REPLAY_BLOCKED",
+            "A request reservation cannot authorize another transport attempt.",
+        )
+    try:
+        body = json.loads(request.content)
+    except (ValueError, UnicodeError):
+        raise AgentRuntimeError(
+            "WCM_WIRE_PAYLOAD_INVALID", "Expected a bounded JSON model request."
+        ) from None
+    if len(request.content) > int(limits["max_input_tokens"]):
+        raise AgentRuntimeError(
+            "WCM_INPUT_BUDGET_EXCEEDED", "The actual wire UTF-8 byte ceiling exceeds consent."
+        )
+    output_limit = body.get("max_output_tokens")
+    if (
+        request.method != "POST"
+        or body.get("model") != model
+        or type(output_limit) is not int
+        or not 0 < output_limit <= int(limits["max_output_tokens"])
+    ):
+        raise AgentRuntimeError(
+            "WCM_OUTPUT_BUDGET_EXCEEDED", "The actual model/output limit differs from consent."
+        )
+    # Claim synchronously before the first await: two concurrent HTTP hooks
+    # must never share one durable reservation. A failed gate consumes it too.
+    state["sent_ordinals"].add(ordinal)
+    from app.services.website_budget_service import WebsiteBudgetService
+
+    try:
+        async with context.session_factory() as session:
+            pair = await WebsiteBudgetService(session).for_run(context.agent_run_id)
+            if pair is None:
+                raise AppError("WCM_SCOPE_CHANGED", "The transport scope is not WCM.", 409)
+            task, run = pair
+            budget, _ = await WebsiteBudgetService(session).validate_task(
+                task, run=run, require_running=True
+            )
+            if str(budget.id) != limits["root_budget_id"] or budget.model_requests_used < ordinal:
+                raise AppError(
+                    "WCM_SCOPE_CHANGED", "The actual request reservation is not durable.", 409
+                )
+            await session.commit()
+    except AppError as error:
+        raise AgentRuntimeError(error.code, error.message) from error
+    from app.services.analysis_response_evidence import append_response_event
+
+    async with context.session_factory() as session:
+        await append_response_event(
+            session,
+            context.agent_run_id,
+            {
+                "event_type": "WCM_TRANSPORT_READY",
+                "root_budget_id": limits["root_budget_id"],
+                "request_number": ordinal,
+                "wire_bytes": len(request.content),
+                "input_token_bound": limits["max_input_tokens"],
+                "max_output_tokens": output_limit,
+                "recorded_at": datetime.now(UTC).isoformat(),
+            },
+        )
 
 
 class _InstrumentedResponsesModel(OpenAIResponsesModel):
@@ -36,6 +141,7 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
         deadline: float,
         repair: bool,
         session_factory: Any = None,
+        wcm_required: bool = False,
         **kwargs: Any,
     ):
         super().__init__(*args, **kwargs)
@@ -47,17 +153,34 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
         self._deadline = deadline
         self._repair = repair
         self._session_factory = session_factory
+        self._wcm_required = wcm_required
+        self._wcm_limits: dict[str, Any] | None = None
 
-    async def _record_external_request(self) -> None:
+    async def _record_external_request(self, payload: Any = None) -> None:
         """Persist per-turn accounting independently of the main worker session."""
 
         if self._session_factory is None:
+            if self._wcm_required:
+                raise AgentRuntimeError(
+                    "WCM_RUN_CONTEXT_REQUIRED", "A durable WCM request ledger is required."
+                )
             return
         from sqlalchemy import select
 
         from app.models.agent_run import AgentRun
+        from app.services.website_budget_service import WebsiteBudgetService
 
         async with self._session_factory() as session:
+            try:
+                self._wcm_limits = await WebsiteBudgetService(session).reserve_request(
+                    UUID(self._agent_run_id), payload
+                )
+                if self._wcm_required and self._wcm_limits is None:
+                    raise AppError("WCM_SCOPE_CHANGED", "The durable WCM root is absent.", 409)
+            except AppError as error:
+                await session.rollback()
+                await self._wcm_evidence("WCM_REQUEST_REJECTED", error_code=error.code)
+                raise AgentRuntimeError(error.code, error.message) from error
             run = await session.scalar(
                 select(AgentRun).where(AgentRun.id == self._agent_run_id).with_for_update()
             )
@@ -72,11 +195,34 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
             run.input_data = {**run.input_data, "model_request_accounting": accounting}
             await session.commit()
 
+    async def _wcm_evidence(
+        self, event_type: str, *, response: Any = None, error_code: str | None = None
+    ) -> None:
+        if self._session_factory is None:
+            return
+        from app.services.analysis_response_evidence import append_response_event, safe_raw
+
+        async with self._session_factory() as session:
+            await append_response_event(
+                session,
+                UUID(self._agent_run_id),
+                {
+                    "event_type": event_type,
+                    "agent_run_id": self._agent_run_id,
+                    "recorded_at": datetime.now(UTC).isoformat(),
+                    "root_budget_id": (self._wcm_limits or {}).get("root_budget_id"),
+                    "request_number": (self._wcm_limits or {}).get("ordinal"),
+                    "raw_response": safe_raw(getattr(response, "output", None)),
+                    "usage": safe_raw(getattr(response, "usage", None)),
+                    "error_code": error_code,
+                },
+            )
+
     async def get_response(self, *args: Any, **kwargs: Any) -> Any:
         require_active_runtime()
         self._turn_index += 1
         turn = self._turn_index
-        await self._record_external_request()
+        await self._record_external_request({"args": args, "kwargs": kwargs})
         started = asyncio.get_running_loop().time()
         configured_tools = kwargs.get("tools")
         if configured_tools is None and len(args) > 3:
@@ -95,10 +241,25 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
         model_settings = kwargs.get("model_settings")
         if model_settings is None and len(args) > 2:
             model_settings = args[2]
+        if model_settings is None and self._wcm_limits is not None:
+            from agents import ModelSettings
+
+            model_settings = ModelSettings(max_tokens=int(self._wcm_limits["max_output_tokens"]))
+            if len(args) > 2:
+                replaced = list(args)
+                replaced[2] = model_settings
+                args = tuple(replaced)
+            else:
+                kwargs["model_settings"] = model_settings
         if model_settings is not None:
             extra_args = dict(getattr(model_settings, "extra_args", None) or {})
             extra_args["timeout"] = effective_timeout
             model_settings.extra_args = extra_args
+            if self._wcm_limits is not None:
+                model_settings.max_tokens = min(
+                    model_settings.max_tokens or int(self._wcm_limits["max_output_tokens"]),
+                    int(self._wcm_limits["max_output_tokens"]),
+                )
         logger.info(
             "Agent model turn started",
             extra={
@@ -117,6 +278,8 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
         )
         try:
             response = await super().get_response(*args, **kwargs)
+            if self._wcm_limits is not None:
+                await self._wcm_evidence("WCM_MODEL_RESPONSE", response=response)
             response_output = getattr(response, "output", ()) or ()
             tool_calls_requested = sum(
                 1
@@ -136,7 +299,10 @@ class _InstrumentedResponsesModel(OpenAIResponsesModel):
             )
             return response
         except BaseException as exc:
-            logger.exception(
+            if self._wcm_limits is not None:
+                await self._wcm_evidence("WCM_PROVIDER_FAILURE", error_code="PROVIDER_ERROR")
+            diagnostic = logger.error if self._wcm_limits is not None else logger.exception
+            diagnostic(
                 "Agent model turn failed",
                 extra={
                     "event": "agent_model_turn_failed",
@@ -330,6 +496,14 @@ class AgentRunnerService:
         if not settings.openai_api_key:
             raise AgentRuntimeError("OPENAI_NOT_CONFIGURED", "OpenAI API не настроен.")
         task_type = context.output_task_type or context.task_type
+        is_wcm = (
+            context.agent_slug == "website_content_manager"
+            or context.wcm_root_budget_id is not None
+        )
+        if is_wcm and context.session_factory is None:
+            raise AgentRuntimeError(
+                "WCM_RUN_CONTEXT_REQUIRED", "A durable bounded WCM execution context is required."
+            )
         enabled_tool_names = tool_registry.select_names(snapshot.enabled_tool_names, task_type)
         error_code = {
             TaskType.CAMPAIGN_PLANNING: "INVALID_CAMPAIGN_PLAN",
@@ -373,10 +547,29 @@ class AgentRunnerService:
                 base_provider_timeout,
                 max(0.1, remaining - 0.1),
             )
+            transport_state: dict[str, Any] = {"model": None, "sent_ordinals": set()}
+
+            async def guard_request(
+                request: httpx.Request, state: dict[str, Any] = transport_state
+            ) -> None:
+                await _guard_wcm_transport(request, state, context, snapshot.model)
+
+            wcm_http = (
+                httpx.AsyncClient(
+                    timeout=request_timeout,
+                    follow_redirects=False,
+                    trust_env=False,
+                    transport=httpx.AsyncHTTPTransport(retries=0),
+                    event_hooks={"request": [guard_request]},
+                )
+                if is_wcm
+                else None
+            )
             provider_client = AsyncOpenAI(
                 api_key=settings.openai_api_key,
                 timeout=request_timeout,
-                max_retries=settings.agent_provider_max_retries,
+                max_retries=0 if is_wcm else settings.agent_provider_max_retries,
+                http_client=wcm_http,
             )
             sdk_model = _InstrumentedResponsesModel(
                 snapshot.model,
@@ -392,7 +585,9 @@ class AgentRunnerService:
                 deadline=deadline,
                 repair=repair_attempt > 0,
                 session_factory=context.session_factory,
+                wcm_required=is_wcm,
             )
+            transport_state["model"] = sdk_model
             config = RunConfig(
                 model=sdk_model,
                 workflow_name="iTeam AI Marketing Task",
@@ -437,6 +632,10 @@ class AgentRunnerService:
                     ) from exc
                 except ModelBehaviorError as exc:
                     if _is_structured_output_error(exc):
+                        if is_wcm:
+                            await sdk_model._wcm_evidence(
+                                "WCM_OUTPUT_VALIDATION", error_code=error_code
+                            )
                         if repair_attempt >= repair_limit:
                             raise AgentRuntimeError(
                                 error_code,
@@ -471,7 +670,7 @@ class AgentRunnerService:
                 except AgentRuntimeError:
                     raise
                 except Exception as exc:
-                    safe_message = redact_text(str(exc))
+                    safe_message = "WCM provider failure" if is_wcm else redact_text(str(exc))
                     exc.args = (safe_message,)
                     logger.exception(
                         "Agent provider error",
@@ -499,6 +698,10 @@ class AgentRunnerService:
                         output_type=snapshot.output_type,
                     )
                 except ValidationError as exc:
+                    if is_wcm:
+                        await sdk_model._wcm_evidence(
+                            "WCM_OUTPUT_VALIDATION", error_code=error_code
+                        )
                     if repair_attempt >= repair_limit:
                         raise AgentRuntimeError(
                             error_code, "Структура результата агента не прошла проверку."

@@ -24,6 +24,7 @@ from app.api.studio_website_sandbox import router as studio_website_sandbox_rout
 from app.api.studio_wordpress import router as studio_wordpress_router
 from app.api.system import router as system_router
 from app.api.tasks import router as tasks_router
+from app.api.website_content import router as website_content_router
 
 api_router = APIRouter()
 api_router.include_router(marketing_chat_router)
@@ -38,6 +39,7 @@ api_router.include_router(campaign_studio_router)
 api_router.include_router(studio_website_sandbox_router)
 api_router.include_router(studio_wordpress_router)
 api_router.include_router(tasks_router)
+api_router.include_router(website_content_router)
 api_router.include_router(knowledge_router)
 api_router.include_router(knowledge_packs_router)
 api_router.include_router(publications_router)

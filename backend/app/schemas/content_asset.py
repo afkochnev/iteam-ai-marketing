@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.models.content_asset import ContentAssetKind
+from app.schemas.website_metadata import WebsiteMetadata
 
 AssetTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 ArticleBody = Annotated[
@@ -37,6 +38,7 @@ class StudioTextFields(BaseModel):
 class ArticleVersionData(StudioTextFields):
     title: AssetTitle
     body: ArticleBody
+    website: WebsiteMetadata | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ArticleDraft(ArticleVersionData):

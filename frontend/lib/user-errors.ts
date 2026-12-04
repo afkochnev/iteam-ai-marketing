@@ -10,7 +10,27 @@ export interface UserErrorPresentation {
   technicalMessage?: string;
 }
 
+const WORDPRESS_RESULT_ERRORS: Record<string, Omit<UserErrorPresentation, "code" | "technicalMessage">> = {
+  WORDPRESS_METADATA_UNSUPPORTED: {
+    title: "Поля сайта не поддерживаются", reason: "WordPress не подтвердил поддержку нужных SEO-полей. Запись не разрешена.",
+    nextStep: "Проверьте поддержку полей и обновите каталог сайта перед новой подготовкой.", retryable: false,
+  },
+  WORDPRESS_METADATA_MISMATCH: {
+    title: "Сохранённые поля не совпали", reason: "Сохранённые SEO-поля, анонс или рубрики WordPress отличаются от согласованной версии.",
+    nextStep: "Проверьте сохранённую страницу и сведения операции; результат нельзя считать подтверждённым.", retryable: false,
+  },
+  WORDPRESS_PUBLIC_PAGE_MISMATCH: {
+    title: "Опубликованная страница не совпала", reason: "Публичная страница не подтвердила согласованные SEO, текст, ссылки или изображения.",
+    nextStep: "Проверьте страницу и тему WordPress; результат публикации требует сверки.", retryable: false,
+  },
+};
+
+export function wordpressResultFailure(code: string | null | undefined): string | null {
+  return code ? WORDPRESS_RESULT_ERRORS[code]?.reason ?? null : null;
+}
+
 const ERROR_HELP: Record<string, Omit<UserErrorPresentation, "code" | "technicalMessage">> = {
+  ...WORDPRESS_RESULT_ERRORS,
   FEEDBACK_ANALYSIS_REPAIR_EXHAUSTED: {
     title: "Анализ не прошёл проверку",
     reason: "Ответ модели дважды не соответствовал допустимой структуре или зафиксированным evidence.",

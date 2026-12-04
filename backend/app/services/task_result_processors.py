@@ -1294,6 +1294,8 @@ def _optional_int(value: Any) -> int | None:
 
 class TaskResultProcessorRegistry:
     def get(self, task_type: TaskType) -> TaskResultProcessor:
+        if task_type is TaskType.PREPARE_WEBSITE_CONTENT:
+            return WebsitePreparationResultProcessor()
         if task_type is TaskType.CAMPAIGN_PLANNING:
             return CampaignPlanningResultProcessor()
         if task_type is TaskType.KNOWLEDGE_RESEARCH:
@@ -1308,3 +1310,12 @@ class TaskResultProcessorRegistry:
 
 
 result_processor_registry = TaskResultProcessorRegistry()
+
+
+class WebsitePreparationResultProcessor:
+    async def process(
+        self, session: AsyncSession, run: AgentRun, task: Task, output: dict[str, object]
+    ) -> None:
+        from app.services.website_preparation_service import WebsitePreparationService
+
+        await WebsitePreparationService(session).process_result(run, task, output)

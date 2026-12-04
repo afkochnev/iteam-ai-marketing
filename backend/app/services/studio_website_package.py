@@ -38,6 +38,12 @@ async def read_approved_website_article(
         raise AppError("INVALID_ASSET_TYPE", "Выберите версию статьи.", 422)
     if article.approval is None:
         raise AppError("STUDIO_ARTICLE_APPROVAL_REQUIRED", "Сначала утвердите версию статьи.", 409)
+    if article.payload.website is not None:
+        from app.services.website_preparation_service import WebsitePreparationService
+
+        await WebsitePreparationService(studio.session).validate_studio_version(
+            version_id, require_approval=True
+        )
     return article, article.payload
 
 
@@ -112,6 +118,8 @@ async def build_website_package(
     studio: CampaignStudioService, user_id: UUID, campaign_id: UUID, version_id: UUID
 ) -> bytes:
     article, content = await read_approved_website_article(studio, user_id, campaign_id, version_id)
+    if content.website is not None:
+        return await _build_prepared_package(studio, user_id, campaign_id, article, content)
     illustration = await read_website_illustration(
         studio, user_id, campaign_id, article.illustration_version_id
     )
@@ -163,3 +171,76 @@ def _version_metadata(version: ContentAssetVersionResponse) -> dict[str, str | i
         "version_number": version.version_number,
         "snapshot_hash": version.snapshot_hash,
     }
+
+
+async def _build_prepared_package(
+    studio: CampaignStudioService,
+    user_id: UUID,
+    campaign_id: UUID,
+    version: ContentAssetVersionResponse,
+    content: ArticleVersionData,
+) -> bytes:
+    from hashlib import sha256
+
+    from app.workers.studio_wordpress_execution import render_prepared_body
+
+    assert content.website is not None
+    files = {}
+    media_urls = {}
+    media_manifest = []
+    for spec in content.website.illustrations:
+        visual = await read_website_illustration(
+            studio, user_id, campaign_id, spec.asset_version_id
+        )
+        if visual is None or visual.version.snapshot_hash != spec.snapshot_hash:
+            raise AppError(
+                "WCM_MEDIA_APPROVAL_CHANGED", "Точная версия изображения изменилась.", 409
+            )
+        name = f"image-{spec.asset_version_id.hex}.webp"
+        image = await website_image_bytes(visual.media)
+        if (
+            len(image) != visual.media.size_bytes
+            or sha256(image).hexdigest() != visual.media.sha256
+        ):
+            raise AppError(
+                "CREATIVE_MEDIA_UNAVAILABLE", "Байты изображения не соответствуют версии.", 409
+            )
+        files[name] = image
+        media_urls[str(spec.asset_version_id)] = name
+        media_manifest.append(
+            {**spec.model_dump(mode="json"), "file": name, "media": visual.media.model_dump()}
+        )
+    # File references are local to the export, while the public renderer accepts
+    # HTTP(S) URLs only. Replace server-generated absolute placeholders afterwards.
+    placeholder_origin = "https://export.invalid/"
+    body = render_prepared_body(
+        content.website,
+        media_urls={key: placeholder_origin + name for key, name in media_urls.items()},
+    )
+    for name in files:
+        body = body.replace(f'src="{placeholder_origin}{name}"', f'src="{name}"')
+    html = (
+        '<!doctype html>\n<html lang="ru"><head><meta charset="utf-8">'
+        f"<title>{escape(content.website.seo_title)}</title>"
+        f'<meta name="description" content="{escape(content.website.meta_description)}">'
+        "</head><body><article>"
+        f"<h1>{escape(content.title)}</h1>{body}</article></body></html>\n"
+    )
+    manifest = {
+        "format_version": 2,
+        "campaign_id": str(campaign_id),
+        "article": {**_version_metadata(version), "file": ARTICLE_FILENAME},
+        "website": content.website.model_dump(mode="json"),
+        "illustrations": media_manifest,
+        "publication_status": "EXPORT_ONLY_NOT_A_WORDPRESS_RECEIPT",
+    }
+    with BytesIO() as output:
+        with ZipFile(output, "w") as archive:
+            archive.writestr(ZipInfo(ARTICLE_FILENAME), html.encode("utf-8"))
+            archive.writestr(
+                ZipInfo("manifest.json"),
+                json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
+            )
+            for name, image in files.items():
+                archive.writestr(ZipInfo(name), image)
+        return output.getvalue()

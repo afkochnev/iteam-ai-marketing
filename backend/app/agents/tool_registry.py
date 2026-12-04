@@ -24,6 +24,27 @@ class WorkflowCapability:
 # These are executor contracts, not tools granted by a role or by this API.
 # Output persistence/approval handlers are deliberately not FunctionTools.
 WORKFLOWS: dict[str, tuple[WorkflowCapability, ...]] = {
+    "website_content_manager": (
+        WorkflowCapability(
+            "website_preparation",
+            TaskType.PREPARE_WEBSITE_CONTENT,
+            "Prepare an exact approved Writer article for human website review",
+            "agent_worker",
+            (
+                "read_content_version",
+                "read_website_site_catalog",
+                "search_website_pages",
+                "read_website_placements",
+            ),
+            (
+                "exact_approved_writer_source",
+                "frozen_site_catalog",
+                "bounded_root_cost_consent",
+                "separate_studio_and_execution_approvals",
+            ),
+            ("unapproved_website_preparation",),
+        ),
+    ),
     "marketing_analyst": (
         WorkflowCapability(
             "performance_analysis",
@@ -184,4 +205,4 @@ tool_registry = ToolRegistry()
 
 def load_builtin_tools() -> None:
     # Lazy import also makes API contracts independent of route import order.
-    from app.agents import content_tools, knowledge_tools, social_tools  # noqa: F401
+    from app.agents import content_tools, knowledge_tools, social_tools, website_tools  # noqa: F401

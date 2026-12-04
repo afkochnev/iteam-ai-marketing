@@ -23,6 +23,8 @@ class AgentRuntimeContext:
     # Invocation-local immutable tool results; avoids re-reading the same source
     # during a bounded structured-output repair turn.
     content_version_cache: dict[str, str] = field(default_factory=dict)
+    agent_slug: str | None = None
+    wcm_root_budget_id: UUID | None = None
 
 
 @dataclass(frozen=True)

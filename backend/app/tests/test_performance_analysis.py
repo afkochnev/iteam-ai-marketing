@@ -739,9 +739,9 @@ async def test_retry_old_failed_delivery_cannot_touch_new_run(db_session, monkey
 
 async def test_seed_fifth_agent_zero_tools_idempotent_authoritative(db_session):
     from app.repositories.agents import AgentRepository
-    from app.seed import seed_agents
+    from app.seed import AGENT_SEEDS, seed_agents
 
-    assert await seed_agents() == (5, 15)
+    assert await seed_agents() == (len(AGENT_SEEDS), sum(len(seed.tools) for seed in AGENT_SEEDS))
     agent = await AgentRepository(db_session).get_by_slug("marketing_analyst", with_tools=True)
     assert agent.role == "marketing_analyst" and agent.tools == []
     assert agent.system_prompt == Path("app/prompts/marketing_analyst.md").read_text()

@@ -82,17 +82,19 @@ describe("Agents UI", () => {
     await waitFor(() => expect(updateTool).toHaveBeenCalledWith("agent-1", "tool-1", { is_enabled: false }));
   });
 
-  it("renders the server contract for all five cards without inferring tools from role", async () => {
+  it("renders the server contract for all six cards without inferring tools from role", async () => {
     const cases = [
       ["marketing_analyst", "Анализ по замороженному снимку"],
       ["marketing_director", "План с отдельным согласованием"],
       ["knowledge_keeper", "Поиск с источниками"],
       ["writer", "Статья по разрешённому пакету"],
       ["smm_manager", "Адаптация согласованной версии"],
+      ["website_content_manager", "Подготовка сайта с отдельным разрешением расходов"],
     ];
     list.mockResolvedValue(cases.map(([slug, description]) => ({ ...agent, id: slug, slug, capabilities: contract(description) })));
     render(<AgentsPage />);
     for (const [, description] of cases) expect(await screen.findByText(description)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Менеджер контента сайта" })).toBeInTheDocument();
     expect(screen.queryByText(/Готов к исполнению/)).not.toBeInTheDocument();
   });
 

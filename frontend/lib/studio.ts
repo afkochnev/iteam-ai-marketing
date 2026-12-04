@@ -1,4 +1,5 @@
 import { API_URL, request, requestBlob } from "@/lib/api";
+import type { WebsiteMetadata } from "@/lib/website-content";
 
 export type StudioAssetKind = "ARTICLE" | "ILLUSTRATION";
 
@@ -54,7 +55,7 @@ interface StudioVersionFields {
 }
 
 export type StudioVersion = StudioVersionFields & (
-  | { kind: "ARTICLE"; payload: { title: string; body: string } }
+  | { kind: "ARTICLE"; payload: { title: string; body: string; website?: WebsiteMetadata | null } }
   | { kind: "ILLUSTRATION"; payload: StudioIllustrationPayload }
 );
 

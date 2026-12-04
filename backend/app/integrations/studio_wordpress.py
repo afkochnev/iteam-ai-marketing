@@ -1,14 +1,39 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from hashlib import sha256
+from html import unescape
+from html.parser import HTMLParser
 from typing import Any, Self
 
 import httpx
+
+from app.schemas.website_metadata import WebsiteMetadata
 
 # An approved article may contain 100,000 characters. WordPress can escape each
 # non-BMP character as 12 bytes, and a slug lookup can return up to two posts.
 MAX_RESPONSE_BYTES = 3_000_000
 POST_FIELDS = "id,type,status,slug,author,title.raw,content.raw,featured_media,link"
 IMAGE_FIELDS = "id,type,slug,mime_type,author,post,alt_text,source_url"
+PREPARED_POST_FIELDS = (
+    POST_FIELDS + ",excerpt.raw,categories,tags,meta._yoast_wpseo_title,meta._yoast_wpseo_metadesc"
+)
+# WordPress 6.9 media controllers omit caption for the dotted-only selector.
+# Read the bounded caption object; still compare its exact edit-context raw value.
+PREPARED_IMAGE_FIELDS = IMAGE_FIELDS + ",caption"
+WEBSITE_META_FIELDS = ("_yoast_wpseo_title", "_yoast_wpseo_metadesc")
+WEBSITE_WORKER_FIELDS = (
+    "title",
+    "content",
+    "slug",
+    "excerpt",
+    "categories",
+    "tags",
+    "featured_media",
+    "meta._yoast_wpseo_title",
+    "meta._yoast_wpseo_metadesc",
+    "alt_text",
+    "caption",
+)
 
 
 class WordPressError(Exception):
@@ -66,6 +91,7 @@ class WordPressArticle:
     slug: str
     title: str
     html: str
+    website: WebsiteMetadata | None = None
 
 
 @dataclass(frozen=True)
@@ -74,12 +100,22 @@ class WordPressImage:
     sha256: str
     size: int
     alt: str
+    caption: str | None = None
 
 
 @dataclass(frozen=True)
 class WordPressPost:
     id: int
     url: str | None = None
+    media_receipts: list[dict[str, Any]] | None = None
+
+
+def _post_fields(article: WordPressArticle) -> str:
+    return PREPARED_POST_FIELDS if article.website is not None else POST_FIELDS
+
+
+def _image_fields(image: WordPressImage) -> str:
+    return PREPARED_IMAGE_FIELDS if image.caption is not None else IMAGE_FIELDS
 
 
 def _raw(field: object) -> object:
@@ -106,6 +142,7 @@ class WordPressStudioClient:
         self.target = target
         self.auth = httpx.BasicAuth(username, application_password)
         self.write_attempted = False
+        self.before_write: Callable[[], Awaitable[None]] | None = None
 
     async def verify_actor(self) -> None:
         result = await self._request("GET", "/users/me", fields="id")
@@ -113,82 +150,161 @@ class WordPressStudioClient:
             raise WordPressError("WORDPRESS_ACTOR_MISMATCH")
 
     async def create_draft(self, article: WordPressArticle) -> WordPressPost:
+        await self._verify_website_schema(article)
         result = await self._request(
             "POST",
             "/posts",
-            fields=POST_FIELDS,
+            fields=_post_fields(article),
             json={
                 "slug": article.slug,
                 "title": article.title,
                 "content": article.html,
                 "status": "draft",
+                **self._website_payload(article),
             },
         )
         return self._post(result, article, "draft", media_id=0)
 
     async def find_draft(self, article: WordPressArticle) -> WordPressPost | None:
-        candidate = await self._find_one("/posts", article.slug, "draft,publish", POST_FIELDS)
+        candidate = await self._find_one(
+            "/posts", article.slug, "draft,publish", _post_fields(article)
+        )
         if candidate is None:
             return None
         return self._post(candidate, article, "draft", media_id=0)
 
     async def read_draft(self, article: WordPressArticle, post_id: int) -> None:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         self._post(result, article, "draft", id=post_id, media_id=0)
 
     async def upload_image(self, image: WordPressImage, post_id: int, content: bytes) -> int:
         if len(content) != image.size or sha256(content).hexdigest() != image.sha256:
             raise WordPressError("WORDPRESS_LOCAL_MEDIA_MISMATCH")
+        if image.caption is not None:
+            options = await self._request("OPTIONS", "/media", fields="schema")
+            schema = options.get("schema", {}) if isinstance(options, dict) else {}
+            properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
+            if not isinstance(properties, dict) or any(
+                not isinstance(properties.get(key), dict) or properties[key].get("readonly") is True
+                for key in ("alt_text", "caption", "slug", "post")
+            ):
+                raise WordPressError("WORDPRESS_METADATA_UNSUPPORTED")
         result = await self._request(
             "POST",
             "/media",
-            fields=IMAGE_FIELDS,
-            data={"slug": image.slug, "post": str(post_id), "alt_text": image.alt},
+            fields=_image_fields(image),
+            data={
+                "slug": image.slug,
+                "post": str(post_id),
+                "alt_text": image.alt,
+                **({"caption": image.caption} if image.caption is not None else {}),
+            },
             files={"file": (f"{image.slug}.webp", content, "image/webp")},
         )
         return await self._image(result, image, post_id)
 
     async def find_image(self, image: WordPressImage, post_id: int) -> int | None:
-        candidate = await self._find_one("/media", image.slug, "inherit", IMAGE_FIELDS)
+        candidate = await self._find_one("/media", image.slug, "inherit", _image_fields(image))
         if candidate is None:
             return None
         return await self._image(candidate, image, post_id)
 
     async def verify_image(self, image: WordPressImage, post_id: int, media_id: int) -> None:
-        result = await self._request("GET", f"/media/{media_id}", fields=IMAGE_FIELDS)
+        result = await self._request("GET", f"/media/{media_id}", fields=_image_fields(image))
         if await self._image(result, image, post_id) != media_id:
             raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
+
+    async def verified_image_url(self, image: WordPressImage, post_id: int, media_id: int) -> str:
+        result = await self._request("GET", f"/media/{media_id}", fields=_image_fields(image))
+        if await self._image(result, image, post_id) != media_id:
+            raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
+        url = result["source_url"]
+        if not isinstance(url, str):
+            raise WordPressError("WORDPRESS_URL_MISMATCH")
+        return url
 
     async def publish(
         self, article: WordPressArticle, post_id: int, media_id: int
     ) -> WordPressPost:
+        await self._verify_website_schema(article)
         result = await self._request(
             "POST",
             f"/posts/{post_id}",
-            fields=POST_FIELDS,
+            fields=_post_fields(article),
             json={
                 "status": "publish",
                 "slug": article.slug,
                 "title": article.title,
                 "content": article.html,
                 "featured_media": media_id,
+                **self._website_payload(article),
             },
         )
-        return self._post(result, article, "publish", id=post_id, media_id=media_id)
+        receipt = self._post(result, article, "publish", id=post_id, media_id=media_id)
+        await self.verify_public_page(article, receipt)
+        return receipt
 
     async def find_publication(
-        self, article: WordPressArticle, post_id: int, media_id: int
+        self,
+        article: WordPressArticle,
+        post_id: int,
+        media_id: int,
+        *,
+        draft_article: WordPressArticle | None = None,
     ) -> WordPressPost | None:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         if isinstance(result, dict) and result.get("status") == "draft":
-            self._post(result, article, "draft", id=post_id, media_id=0)
+            self._post(result, draft_article or article, "draft", id=post_id, media_id=0)
             return None
-        return self._post(result, article, "publish", id=post_id, media_id=media_id)
+        receipt = self._post(result, article, "publish", id=post_id, media_id=media_id)
+        await self.verify_public_page(article, receipt)
+        return receipt
+
+    async def verify_public_page(self, article: WordPressArticle, receipt: WordPressPost) -> None:
+        if article.website is None:
+            return
+        if receipt.url is None or not self.target.contains_url(receipt.url):
+            raise WordPressError("WORDPRESS_URL_MISMATCH")
+        raw = await self._body("GET", receipt.url, MAX_RESPONSE_BYTES, auth=None)
+        page = _VerifiedPage()
+        page.feed(raw.decode("utf-8", errors="replace"))
+        expected = _VerifiedPage()
+        expected.feed(article.html)
+        website = article.website
+
+        def normalize(value: str) -> str:
+            return " ".join(value.split())
+
+        if normalize("".join(page.title)) != normalize(website.seo_title) or page.descriptions != [
+            website.meta_description
+        ]:
+            raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
+        text = normalize("".join(page.parts))
+        cursor = 0
+        for block in website.blocks:
+            for value in block.items if block.kind == "list" else [block.text]:
+                needle = normalize(value)
+                start = text.find(needle, cursor)
+                if start < 0:
+                    raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
+                cursor = start + len(needle)
+        if website.cta and normalize(website.cta.text) not in text[cursor:]:
+            raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
+        if any(link not in page.links for link in expected.links):
+            raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
+        if any(image not in page.images for image in expected.images):
+            raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
+        if any(
+            normalize(media.caption) not in text
+            for media in website.illustrations
+            if media.placement == "inline" and media.caption
+        ):
+            raise WordPressError("WORDPRESS_PUBLIC_PAGE_MISMATCH")
 
     async def read_published(
         self, article: WordPressArticle, post_id: int, media_id: int, expected_url: str
     ) -> WordPressPost:
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request("GET", f"/posts/{post_id}", fields=_post_fields(article))
         return self._post(
             result, article, "publish", id=post_id, media_id=media_id, expected_url=expected_url
         )
@@ -205,14 +321,16 @@ class WordPressStudioClient:
         if previous.slug != replacement.slug:
             raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
         await self.read_published(previous, post_id, previous_media_id, expected_url)
+        await self._verify_website_schema(replacement)
         result = await self._request(
             "POST",
             f"/posts/{post_id}",
-            fields=POST_FIELDS,
+            fields=_post_fields(replacement),
             json={
                 "title": replacement.title,
                 "content": replacement.html,
                 "featured_media": replacement_media_id,
+                **self._website_payload(replacement),
             },
         )
         return self._post(
@@ -223,6 +341,42 @@ class WordPressStudioClient:
             media_id=replacement_media_id,
             expected_url=expected_url,
         )
+
+    @staticmethod
+    def _website_payload(article: WordPressArticle) -> dict[str, Any]:
+        website = article.website
+        if website is None:
+            return {}
+        return {
+            "excerpt": website.excerpt,
+            "categories": website.category_ids,
+            "tags": website.tag_ids,
+            "meta": {
+                "_yoast_wpseo_title": website.seo_title,
+                "_yoast_wpseo_metadesc": website.meta_description,
+            },
+        }
+
+    async def _verify_website_schema(self, article: WordPressArticle) -> None:
+        if article.website is None:
+            return
+        result = await self._request("OPTIONS", "/posts", fields="schema,endpoints")
+        if not isinstance(result, dict):
+            raise WordPressError("WORDPRESS_METADATA_UNSUPPORTED")
+        schema = result.get("schema")
+        properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if not isinstance(properties, dict):
+            raise WordPressError("WORDPRESS_METADATA_UNSUPPORTED")
+        for field in ("excerpt", "categories", "tags", "meta"):
+            descriptor = properties.get(field)
+            if not isinstance(descriptor, dict) or descriptor.get("readonly") is True:
+                raise WordPressError("WORDPRESS_METADATA_UNSUPPORTED")
+        meta = properties["meta"].get("properties", {})
+        if not isinstance(meta, dict) or any(
+            not isinstance(meta.get(key), dict) or meta[key].get("readonly") is True
+            for key in WEBSITE_META_FIELDS
+        ):
+            raise WordPressError("WORDPRESS_METADATA_UNSUPPORTED")
 
     async def find_replacement(
         self,
@@ -235,7 +389,11 @@ class WordPressStudioClient:
     ) -> WordPressPost | None:
         if previous.slug != replacement.slug:
             raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
-        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        result = await self._request(
+            "GET",
+            f"/posts/{post_id}",
+            fields=_post_fields(previous if previous.website is not None else replacement),
+        )
         try:
             return self._post(
                 result,
@@ -305,6 +463,18 @@ class WordPressStudioClient:
             or featured_media != media_id
         ):
             raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
+        if article.website is not None:
+            website = article.website
+            meta = result.get("meta")
+            if (
+                _raw(result.get("excerpt")) != website.excerpt
+                or not self._same_ids(result.get("categories"), website.category_ids)
+                or not self._same_ids(result.get("tags"), website.tag_ids)
+                or not isinstance(meta, dict)
+                or meta.get("_yoast_wpseo_title") != website.seo_title
+                or meta.get("_yoast_wpseo_metadesc") != website.meta_description
+            ):
+                raise WordPressError("WORDPRESS_METADATA_MISMATCH")
         url = result.get("link")
         if status == "publish":
             if not isinstance(url, str) or not self.target.contains_url(url):
@@ -314,6 +484,15 @@ class WordPressStudioClient:
             return WordPressPost(remote_id, url)
         return WordPressPost(remote_id)
 
+    @staticmethod
+    def _same_ids(actual: object, expected: list[int]) -> bool:
+        return (
+            isinstance(actual, list)
+            and all(type(value) is int and value > 0 for value in actual)
+            and len(set(actual)) == len(actual)
+            and sorted(actual) == sorted(expected)
+        )
+
     async def _image(self, result: object, image: WordPressImage, post_id: int) -> int:
         if not isinstance(result, dict) or (
             result.get("type") != "attachment"
@@ -322,6 +501,7 @@ class WordPressStudioClient:
             or _positive_id(result.get("author")) != self.target.author_id
             or _positive_id(result.get("post")) != post_id
             or result.get("alt_text") != image.alt
+            or (image.caption is not None and _raw(result.get("caption")) != image.caption)
         ):
             raise WordPressError("WORDPRESS_RESPONSE_MISMATCH")
         media_id = _positive_id(result.get("id"))
@@ -343,6 +523,8 @@ class WordPressStudioClient:
         **kwargs: Any,
     ) -> Any:
         if method == "POST":
+            if self.before_write is not None:
+                await self.before_write()
             self.write_attempted = True
         body = await self._body(
             method,
@@ -370,3 +552,183 @@ class WordPressStudioClient:
                 return bytes(content)
         except httpx.HTTPError:
             raise WordPressError("WORDPRESS_CONNECTION_ERROR") from None
+
+
+class _VerifiedPage(HTMLParser):
+    """Bounded structural readback; not a claim about arbitrary prose truth."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.title: list[str] = []
+        self.descriptions: list[str] = []
+        self.links: list[tuple[str, str]] = []
+        self.images: list[tuple[str, str]] = []
+        self.skipped: str | None = None
+        self.in_title = False
+        self.anchor: tuple[str, list[str]] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag in {"script", "style", "noscript"}:
+            self.skipped = tag
+        if tag == "title":
+            self.in_title = True
+        if self.skipped:
+            return
+        if tag == "meta" and (values.get("name") or "").lower() == "description":
+            self.descriptions.append(values.get("content") or "")
+        if tag == "img":
+            self.images.append((values.get("src") or "", values.get("alt") or ""))
+        if tag == "a":
+            self.anchor = (values.get("href") or "", [])
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "figcaption", "br"}:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.skipped:
+            if tag == self.skipped:
+                self.skipped = None
+            return
+        if tag == "title":
+            self.in_title = False
+        if tag == "a" and self.anchor is not None:
+            self.links.append((self.anchor[0], "".join(self.anchor[1])))
+            self.anchor = None
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "figcaption"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self.in_title:
+            self.title.append(data)
+        if not self.skipped and not self.in_title:
+            self.parts.append(data)
+            if self.anchor is not None:
+                self.anchor[1].append(data)
+
+
+class _PublicText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def _public_text(value: object, limit: int) -> str:
+    if isinstance(value, dict):
+        value = value.get("rendered", "")
+    if not isinstance(value, str):
+        return ""
+    parser = _PublicText()
+    parser.feed(value[:100000])
+    return unescape("".join(parser.parts))[:limit]
+
+
+async def read_public_wordpress_catalog(
+    client: httpx.AsyncClient, target: WordPressTarget, *, limit: int = 20
+) -> dict[str, Any]:
+    """Public bounded reads in the existing integration, with no publisher credential.
+
+    A schema advertises fields; it does not establish authenticated write support.
+    The caller freezes this projection and its digest, never the transport headers.
+    """
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise WordPressError("WORDPRESS_CATALOG_LIMIT")
+    # This instance is used exclusively for the bounded transport with auth=None;
+    # no credentials are read from settings or passed by this public reader.
+    reader = WordPressStudioClient(client, target, "", "")
+
+    async def get_json(path: str, *, method: str = "GET", fields: str = "") -> Any:
+        body = await reader._body(
+            method,
+            f"{target.url}/wp-json/wp/v2{path}",
+            MAX_RESPONSE_BYTES,
+            auth=None,
+            params={"_fields": fields, **({"per_page": limit} if method == "GET" else {})},
+        )
+        try:
+            return httpx.Response(200, content=body).json()
+        except ValueError:
+            raise WordPressError("WORDPRESS_RESPONSE_INVALID") from None
+
+    options = await get_json("/posts", method="OPTIONS", fields="schema,endpoints")
+    if not isinstance(options, dict) or not isinstance(options.get("schema"), dict):
+        raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+    properties = options["schema"].get("properties", {})
+    if not isinstance(properties, dict):
+        raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+    meta = properties.get("meta", {})
+    meta_properties = meta.get("properties", {}) if isinstance(meta, dict) else {}
+    media_options = await get_json("/media", method="OPTIONS", fields="schema")
+    media_schema = media_options.get("schema", {}) if isinstance(media_options, dict) else {}
+    media_properties = media_schema.get("properties", {}) if isinstance(media_schema, dict) else {}
+    if not isinstance(media_properties, dict):
+        raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+    result: dict[str, Any] = {
+        "origin": target.url,
+        "coverage": {
+            "scope": "BOUNDED_PUBLIC_INDEX",
+            "limit_per_endpoint": limit,
+            "complete_inventory": False,
+        },
+        "capabilities": {
+            "verification": "DECLARED_BY_SITE",
+            "write_verification": "UNVERIFIED",
+            "schema_fields": sorted(properties),
+            "meta_properties": sorted(meta_properties) if isinstance(meta_properties, dict) else [],
+            "media_schema_fields": sorted(media_properties),
+            "worker_fields": list(WEBSITE_WORKER_FIELDS),
+            "verified_fields": [],
+        },
+    }
+    for kind in ("categories", "tags"):
+        rows = await get_json(f"/{kind}", fields="id,name,slug,link")
+        if not isinstance(rows, list) or len(rows) > limit:
+            raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+        if any(not isinstance(row, dict) for row in rows):
+            raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+        result[kind] = [
+            {
+                "id": _positive_id(row.get("id")),
+                "name": _public_text(row.get("name"), 300),
+                "slug": _public_text(row.get("slug"), 200),
+            }
+            for row in rows
+            if isinstance(row, dict)
+        ]
+    pages = []
+    for kind in ("posts", "pages"):
+        rows = await get_json(f"/{kind}", fields="id,type,link,slug,title,excerpt,modified_gmt")
+        if not isinstance(rows, list) or len(rows) > limit:
+            raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+        for row in rows:
+            if not isinstance(row, dict) or not target.contains_url(row.get("link")):
+                raise WordPressError("WORDPRESS_URL_MISMATCH")
+            pages.append(
+                {
+                    "id": _positive_id(row.get("id")),
+                    "type": kind,
+                    "url": row["link"],
+                    "title": _public_text(row.get("title"), 500),
+                    "excerpt": _public_text(row.get("excerpt"), 1500),
+                    "modified_gmt": _public_text(row.get("modified_gmt"), 50),
+                }
+            )
+    result["pages"] = pages
+    media = await get_json("/media", fields="id,source_url,alt_text,caption,mime_type")
+    if not isinstance(media, list) or len(media) > limit:
+        raise WordPressError("WORDPRESS_RESPONSE_INVALID")
+    result["media"] = [
+        {
+            "id": _positive_id(row.get("id")),
+            "url": row["source_url"],
+            "alt": _public_text(row.get("alt_text"), 300),
+            "caption": _public_text(row.get("caption"), 1000),
+            "mime_type": row.get("mime_type"),
+        }
+        for row in media
+        if isinstance(row, dict) and target.contains_url(row.get("source_url"))
+    ]
+    return result

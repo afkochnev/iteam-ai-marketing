@@ -71,6 +71,10 @@ class TaskService:
             raise AppError(
                 "ANALYSIS_PREPARATION_REQUIRED", "Используйте подготовку анализа кампании.", 422
             )
+        if payload.task_type is TaskType.PREPARE_WEBSITE_CONTENT:
+            raise AppError(
+                "WCM_PREPARATION_REQUIRED", "Use the exact Website preparation endpoint.", 422
+            )
         campaign = await self._get_campaign(payload.campaign_id)
         self._ensure_campaign_editable(campaign)
         if (

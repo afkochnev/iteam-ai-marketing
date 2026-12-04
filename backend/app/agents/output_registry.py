@@ -9,11 +9,13 @@ from app.schemas.agent_outputs import (
     KnowledgeResearchResult,
     SocialPostPackResult,
 )
+from app.schemas.website_content import WebsiteContentPreparationResult
 
 
 class TaskOutputTypeRegistry:
     def get(self, task_type: TaskType) -> type[BaseModel] | None:
         mapping: dict[TaskType, type[BaseModel]] = {
+            TaskType.PREPARE_WEBSITE_CONTENT: WebsiteContentPreparationResult,
             TaskType.CAMPAIGN_PLANNING: CampaignPlan,
             TaskType.KNOWLEDGE_RESEARCH: KnowledgeResearchResult,
             TaskType.WRITE_ARTICLE: ArticleWritingResult,

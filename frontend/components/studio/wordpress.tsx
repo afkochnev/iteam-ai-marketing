@@ -1,4 +1,5 @@
 "use client";
+import { wordpressResultFailure } from "@/lib/user-errors";
 
 import { useEffect, useId, useState } from "react";
 import { FriendlyError } from "@/components/friendly-error";
@@ -168,6 +169,8 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
         return (
           <div key={operation.action}>
             <p role="status">{label}</p>
+            {wordpressResultFailure(operation.failure_code) && <p>{wordpressResultFailure(operation.failure_code)}</p>}
+            {wordpressResultFailure(operation.reconciliation_failure_code) && <p>{wordpressResultFailure(operation.reconciliation_failure_code)}</p>}
             {operation.action === "publish" && scheduledFor && Number.isFinite(scheduledAt) && (
               <p>Запланированное время <time dateTime={scheduledFor}>
                 {SCHEDULE_FORMAT.format(scheduledAt)}
