@@ -69,6 +69,7 @@ from app.models.website_content import (  # noqa: F401
     WebsiteSiteSnapshot,
     WebsiteSourceBridge,
 )
+from app.models.website_maintenance import WebsiteObservation, WebsiteRevisionProposal  # noqa: F401
 from app.models.workspace import Workspace, WorkspaceMembership, WorkspaceRole
 
 __all__ = [

@@ -1,0 +1,129 @@
+{
+  "status": "EXPLICIT_PUBLIC_ALLOWLIST_AND_EXACT_OPERATIONAL_VALUE_SCAN_PASSED",
+  "created_utc": "2026-12-04T13:04:04.734269+00:00",
+  "files": [
+    {
+      "path": "B3-PUBLIC-HANDOFF.json",
+      "bytes": 2009,
+      "sha256": "4baef5bd8750b4d84f9d4e2ecf04937db254aa25f27f21620982b4ca151f3b3f"
+    },
+    {
+      "path": "browser/ALL67-TABLES-EXACT-ROW-BINDINGS-AND-CLOSURE.json",
+      "bytes": 26601,
+      "sha256": "d9b38092d15fb558efe84e88a28b08b3dbe5574f2cdbe985dc449ef918463a49"
+    },
+    {
+      "path": "browser/desktop.png",
+      "bytes": 194740,
+      "sha256": "6411351b67056eed5a6b9fc63b79823ab3a2535ed670219945da5bb56987a68c"
+    },
+    {
+      "path": "browser/mobile.png",
+      "bytes": 188952,
+      "sha256": "24e816ed26d03ff38fdcbe6a0210b3a8034df8a02a426eaa4cd72c6abe20bc94"
+    },
+    {
+      "path": "browser/PASS-PROCESS.json",
+      "bytes": 851,
+      "sha256": "d9ac1f5b2f093ed6bc4ced1d5ff7ea20d3c28b21639822a0cb1dfcae04546680"
+    },
+    {
+      "path": "browser/RESTORED-RICH-AND-PUBLIC-READBACK.json",
+      "bytes": 2791,
+      "sha256": "b1072f792ee924fdc0e4397238ac380e6c41009ddc264a8d17926ffa7660eef2"
+    },
+    {
+      "path": "browser/website-maintenance.json",
+      "bytes": 24512,
+      "sha256": "48bf7a3a71b5be7d2fc27822e2f8dd85c5d81d167a74d9164e9c73056a7b2812"
+    },
+    {
+      "path": "postgres/254-TESTS.json",
+      "bytes": 761,
+      "sha256": "d918722caf83711406662d537ecddcefdf294a2be543f9b9239d9e2709988ee4"
+    },
+    {
+      "path": "postgres/LEGACY-FUNCTION-BEFORE.json",
+      "bytes": 829,
+      "sha256": "c85d251aea99d6b84f8fdcd5227dafe0c12e7e8ba05d91f2f5cec3c0f9e1e431"
+    },
+    {
+      "path": "postgres/MIGRATION-CHECK.json",
+      "bytes": 811,
+      "sha256": "f99274e1d01d607501ee3302ff40085a0f3bb9fb0069f88f257b2fa219e4490b"
+    },
+    {
+      "path": "postgres/POST-TEST-ALL-SCHEMAS.json",
+      "bytes": 9125,
+      "sha256": "09d4406cc2038fbbfed8a8f4a45d9d0c131fa9cd51b16ee0fc8abeb403266ce8"
+    },
+    {
+      "path": "postgres/TYPED-FUNCTION-AFTER.json",
+      "bytes": 827,
+      "sha256": "0620a94afdc34095c36312490a036742748d2a7bf074a1505c25d3fff34c5d79"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4091,
+      "sha256": "ba1fc2df6f8a8a71adaa225711c9249ab63a6d95d91d9d13ed2b4f56db54f5c0"
+    },
+    {
+      "path": "retained-failures/BOOTSTRAP-ASSERTION-BROWSER.json",
+      "bytes": 21759,
+      "sha256": "8437f544cce8423d0070017a5852030512c4b980c2aa1a8225d76f81b38308bd"
+    },
+    {
+      "path": "retained-failures/BOOTSTRAP-WORKFLOW-ROWS-AND-CLOSURE.json",
+      "bytes": 20264,
+      "sha256": "68e5e4eb7aeb804fe854009d7728d22d970ae2c9c3935de2a58b88c729bff53d"
+    },
+    {
+      "path": "retained-failures/CORRECTED-SQL-PARSE.json",
+      "bytes": 290,
+      "sha256": "6fc0974278376b93d2839c435112fb4c0a61e4b3db0417b784601e81554cfd40"
+    },
+    {
+      "path": "retained-failures/PUNCTUATION-FAILURE-BROWSER.json",
+      "bytes": 14847,
+      "sha256": "b0384eeefcf996abf6d4b800fa7705a34a0cb862aba4d13d2a8f3314634df064"
+    },
+    {
+      "path": "retained-failures/PUNCTUATION-GET-ONLY-DIAGNOSIS.json",
+      "bytes": 2995,
+      "sha256": "52331daf23a52c60b706e59953e48eca3aa4c4f9e46433631f25a56064d70634"
+    },
+    {
+      "path": "retained-failures/UNKNOWN-PRESERVED-NO-REPLAY.json",
+      "bytes": 20119,
+      "sha256": "b62cf6df8c132075ecae5615e2dc853c45c0fb4d5df4e41e65d56dfc1f85d63a"
+    },
+    {
+      "path": "retained-failures/V5-SQL-PARSE-FAILURE.json",
+      "bytes": 450,
+      "sha256": "ea39403fa8c0306c38a1d38ffccc246ca7dd671fa38283a9f01992d3050b7827"
+    },
+    {
+      "path": "source/FINAL-HARNESS-SOURCE-b3d.json",
+      "bytes": 138426,
+      "sha256": "0eeec2ad32732d0dfae2c1b2343d33ea0ccc1e57ccba086ced78ac6bb18e232c"
+    },
+    {
+      "path": "source/PRODUCT-BYTES-EQUIVALENCE.json",
+      "bytes": 861,
+      "sha256": "ad7566984c642b6afca9aacec146e50c3c1536c5a5ae9ea27904c5d0cbc4aa70"
+    },
+    {
+      "path": "source/TESTED-PRODUCT-SOURCE-4ad.json",
+      "bytes": 138166,
+      "sha256": "662b50ed16270c26e11e00c4792ff95f8196a1bc13d6d4504781acc0c48927de"
+    },
+    {
+      "path": "source/UI-AND-E2E-MAPPING.json",
+      "bytes": 909,
+      "sha256": "d0ddb65a61470c0f9a523d518e8e96206a807d2c371ee57e1ed312d518ef576c"
+    }
+  ],
+  "distinct_operational_values_scanned": 30,
+  "exported_operational_values": 0,
+  "independent_root_review": "PENDING"
+}

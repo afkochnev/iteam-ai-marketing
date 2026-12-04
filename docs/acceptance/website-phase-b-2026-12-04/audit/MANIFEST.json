@@ -1,0 +1,149 @@
+{
+  "status": "PASS_EXPLICIT_PUBLIC_ALLOWLIST_AND_EXACT_SECRET_EXCLUSION",
+  "created_utc": "2026-12-04T13:28:08.444152+00:00",
+  "files": [
+    {
+      "path": "browser/ALL67-PRESERVATION-AND-CLOSURE.json",
+      "bytes": 34213,
+      "sha256": "de17fe4f20899ffb0a66d6154b787a36c776f2e02ab2880a2c448c1bde91feff"
+    },
+    {
+      "path": "browser/desktop.png",
+      "bytes": 167529,
+      "sha256": "338c251f3a3bd7103d523989aa6be606e21d3637d2f375a6825cfd426d85b042"
+    },
+    {
+      "path": "browser/mobile.png",
+      "bytes": 162859,
+      "sha256": "1c7671dea8d866cf6800a456783776c391cbbf0c4f981c2b01db24bf60582465"
+    },
+    {
+      "path": "browser/PASS-PROCESS-AND-STRICT-GUARD.json",
+      "bytes": 963,
+      "sha256": "98b9c994fe0b0926daf59a77501f4cd0acc28699ce5b786d7352ca03c0c4d2e3"
+    },
+    {
+      "path": "browser/website-audit.json",
+      "bytes": 8296,
+      "sha256": "f732e8d2947b539526a2339aacfe3a3de3009883118c28a3ab8ccd844e3c35bc"
+    },
+    {
+      "path": "checks/ACTUAL-READ-ROLE.json",
+      "bytes": 1147,
+      "sha256": "a86e9d83e6e85a0128618a964c37354d39ada514d59c95baafcba5c371ff32ee"
+    },
+    {
+      "path": "checks/AFTER67.json",
+      "bytes": 770,
+      "sha256": "7b14034461b6d3fb0bdd2ba05a4bb7d5f74d3c3b2761df21746c64e4f723d74d"
+    },
+    {
+      "path": "checks/APPLICATION-MYPY.json",
+      "bytes": 661,
+      "sha256": "58ff9cb88a3150ca34a107d6c8efa55de66da52649b2bc8231f4133983b23bce"
+    },
+    {
+      "path": "checks/BASELINE67.json",
+      "bytes": 773,
+      "sha256": "413a36106e1ec2c3d1390aecb19b2898a007f545c18c5788b75a2fab49f51918"
+    },
+    {
+      "path": "checks/FRONTEND-512-TESTS.json",
+      "bytes": 819,
+      "sha256": "dabb55b3ea9eb60e6493bb6b33a030a8cc399a1c13232568387ce4864423a074"
+    },
+    {
+      "path": "checks/FRONTEND-BUILD.json",
+      "bytes": 826,
+      "sha256": "4b6a5f5714240de2012732384c81b0325d5e84eeada1ea675809682b9a679c66"
+    },
+    {
+      "path": "checks/FRONTEND-EXACT-OWNED-COPY.json",
+      "bytes": 591,
+      "sha256": "5200c19acb45e18b5cab476443c1a7e2c9c606a69440e0da507033bd1e05743c"
+    },
+    {
+      "path": "checks/FRONTEND-LINT.json",
+      "bytes": 819,
+      "sha256": "57ded51f4acfad7def0c7e852004d2c2aebf48cc2934915d6c26191a109a7dbc"
+    },
+    {
+      "path": "checks/FRONTEND-TYPES.json",
+      "bytes": 820,
+      "sha256": "25212bcf7b257f324defe07f98072ba589e0f8a20f6c90ecf7c9718ec89f663e"
+    },
+    {
+      "path": "checks/MIGRATION-CHECK.json",
+      "bytes": 728,
+      "sha256": "55eaeb85c889f5c73ca0fd7e917a85fe09979b760b510d7870c612e0a660a6e4"
+    },
+    {
+      "path": "checks/MIGRATION.json",
+      "bytes": 792,
+      "sha256": "7afe47fb237a9349e2063fb46498de951c2fa39e1d5b386d669025fbf9457b6e"
+    },
+    {
+      "path": "checks/NODE-57-GUARDS.json",
+      "bytes": 825,
+      "sha256": "b5e89753eb8a634b2a0f3c5120f9e4847cac15143af07a00c7950e13e73db5ed"
+    },
+    {
+      "path": "checks/POSTGRES-31-TESTS.json",
+      "bytes": 724,
+      "sha256": "b6e51c898552e55186b2f23c5df424a021e8ccd146ffb3b0ee647f4850d5a401"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3636,
+      "sha256": "7f95be7119ba4d04522e08e2b8c89befb57149159904a0c7bb9325a69343d242"
+    },
+    {
+      "path": "retained-failures/DEFAULT-DOCKER-ADDRESS-POOL.json",
+      "bytes": 749,
+      "sha256": "7aabb3712e4420f00fb7db5092d90446fd68994aac7ba56a9c0da036f358a88c"
+    },
+    {
+      "path": "retained-failures/MYPY-INCLUDED-UNTYPED-TESTS.json",
+      "bytes": 752,
+      "sha256": "b8a7cd08f6c6048add3a7b76f656b4ec9237ba6c051f38bfbc98e1cfa7d3bf64"
+    },
+    {
+      "path": "retained-failures/TURBOPACK-EXTERNAL-JUNCTION.json",
+      "bytes": 839,
+      "sha256": "1c985caa13386f212dce0a44da164481a41f813c78b7eb2d9d0325305b4d6102"
+    },
+    {
+      "path": "retained-failures/UNUSED-RUNTIME-MIGRATION-CONNECTION.json",
+      "bytes": 751,
+      "sha256": "fac300d98f2af451b8b7c8e2b8780382a81dd5c8302593988ebe55e03d0e670e"
+    },
+    {
+      "path": "source/PRE-RUN-REVIEW.json",
+      "bytes": 4622,
+      "sha256": "6a1603d6416e97d0ff11fa43eabd36b67d384b9bf8c71110ce12ae29a6ac0c9a"
+    },
+    {
+      "path": "source/ROOT-NATIVE-GUARD-REVIEW.json",
+      "bytes": 1168,
+      "sha256": "62743b7fab7c9f495dd0098fb74e6ca40fd16ce1517e863e870a19455db10c44"
+    },
+    {
+      "path": "source/ROOT-SOURCE-REVIEW.json",
+      "bytes": 2161,
+      "sha256": "3fc2571b574d0fa72553c388511e0afc8de4d017c36dc80e1430eed9a185a81c"
+    },
+    {
+      "path": "source/SOURCE-DESCRIPTOR.json",
+      "bytes": 141474,
+      "sha256": "291b5ef356cd4edafa6baabda403e8a52e6a5c5a2f5e37234e1b5ad0f6dde86a"
+    },
+    {
+      "path": "SUMMARY.json",
+      "bytes": 796,
+      "sha256": "82da535118d7861c5f4b27e85217ba09f8842085d6d361ef9ce704346387eba0"
+    }
+  ],
+  "operational_values_scanned": 17,
+  "exported_operational_values": 0,
+  "independent_root_review": "PENDING"
+}

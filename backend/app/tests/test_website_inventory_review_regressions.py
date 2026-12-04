@@ -67,7 +67,8 @@ class TargetIdentityRegressions(IsolatedAsyncioTestCase):
             server_target_id="wp:other-target",
         )
 
-        async def material(_campaign, _version, placement, _latest, _target):
+        async def material(_campaign, _version, placement, _latest, _target, *, retained_history):
+            self.assertTrue(retained_history)
             if placement["placement_id"] != valid_id:
                 return {}
             return {

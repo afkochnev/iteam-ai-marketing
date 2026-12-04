@@ -1,0 +1,16 @@
+{
+  "status": "FAIL_RESOURCES_RETAINED",
+  "phase": "build",
+  "completed_utc": "2026-12-04T13:12:21.005258+00:00",
+  "exit_code": 1,
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "command_sha256": "8a24d81bb86f90d60d12408fd0e1cfcfeb3c73eb3ae979dc80c22d5895887dd7",
+  "stdout_sha256": "f3f125935de0ee915be53288b09f4971158041611be13ea2e89392abaad099e3",
+  "stderr_sha256": "a8b64a0e846c7bc282488574ec1da99a933314f892509a88bc78198eae4ecef8",
+  "lockfile_dependencies_reused": "Exact retained npm-ci dependency versions; no fresh install",
+  "cache_only_config_override_sha256": "86459e2a45fb3c6d547d7ee3e36b3982915dfaefc40b5734725ec27060bb935d",
+  "working_calls": 0,
+  "cms_http_calls": 0,
+  "model_provider_calls": 0
+}

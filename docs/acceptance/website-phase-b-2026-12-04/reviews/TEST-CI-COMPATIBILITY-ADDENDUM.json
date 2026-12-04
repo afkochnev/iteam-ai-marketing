@@ -1,0 +1,8 @@
+{
+  "status": "TEST_ONLY_FORMATTING_EXACT_AST_EQUIVALENCE",
+  "path": "backend/app/tests/test_website_revision_adapter_rich.py",
+  "before_sha256": "bdf320a44d4d42f79c4c35615d916e1e632b2b9c4c2d263c61870a1aeb34a2a9",
+  "after_sha256": "c8a9251a6352a174aba2d13deb4540dd15302bffec1e155e190a4605dc159467",
+  "production_files_changed": 0,
+  "existing_b1_canonical_target_test_fix_preserved": true
+}

@@ -1,7 +1,9 @@
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import and_, or_, select, update
@@ -36,6 +38,11 @@ from app.workers.studio_wordpress_execution import (
     OPERATION_TIMEOUT,
     Claim,
     render_article,
+)
+from app.workers.website_revision_work import (
+    WebsiteRevisionWork,
+    execute_website_revision,
+    load_website_revision,
 )
 
 logger = logging.getLogger(__name__)
@@ -122,10 +129,14 @@ def _image_payload(visual: WebsiteIllustration | None, slug: str | None) -> Word
     return WordPressImage(slug, media.sha256, media.size_bytes, visual.details.alt_text)
 
 
-async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarget) -> RevisionWork:
+async def _load_work(
+    session: AsyncSession, claim: Claim, target: WordPressTarget
+) -> RevisionWork | WebsiteRevisionWork:
     revision = await session.get(StudioWordPressRevision, claim.operation_id)
     if revision is None or revision.lease_id != claim.lease_id:
         raise WordPressError("WORDPRESS_CLAIM_LOST")
+    if revision.website_proposal_id is not None:
+        return await load_website_revision(session, revision, claim, target)
     delivery = await session.get(StudioWordPressDelivery, revision.delivery_id)
     if delivery is None or (delivery.target_url, delivery.target_author_id) != (
         target.url,
@@ -230,8 +241,16 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
 
 
 async def _execute(
-    adapter: WordPressStudioClient, work: RevisionWork, *, reconciliation: bool
+    adapter: WordPressStudioClient,
+    work: RevisionWork | WebsiteRevisionWork,
+    *,
+    reconciliation: bool,
+    on_media_observed: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> WordPressPost | None:
+    if isinstance(work, WebsiteRevisionWork):
+        return await execute_website_revision(
+            adapter, work, reconciliation=reconciliation, on_media_observed=on_media_observed
+        )
     await adapter.verify_actor()
     if work.phase == "image":
         if work.replacement_image is None or work.local_media is None:
@@ -310,12 +329,59 @@ async def run_next_wordpress_revision(
 
     receipt = None
     failure = None
+    work: RevisionWork | WebsiteRevisionWork | None = None
     adapter.write_attempted = False
     try:
         async with asyncio.timeout(OPERATION_TIMEOUT):
             async with sessions() as session:
                 work = await _load_work(session, claim, adapter.target)
-            receipt = await _execute(adapter, work, reconciliation=claim.reconciliation)
+            if isinstance(work, WebsiteRevisionWork):
+
+                async def revalidate_before_write() -> None:
+                    if claim.reconciliation:
+                        raise WordPressError("WCM_RECONCILIATION_WRITE_FORBIDDEN")
+                    async with sessions() as session:
+                        await _load_work(session, claim, adapter.target)
+
+                adapter.before_write = revalidate_before_write
+
+            async def record_media_observation(value: dict[str, Any]) -> None:
+                from app.models.website_maintenance import WebsiteRevisionProposal
+
+                async with sessions.begin() as audit:
+                    existing = await audit.get(StudioWordPressRevision, claim.operation_id)
+                    if existing is None or existing.website_proposal_id is None:
+                        raise WordPressError("WORDPRESS_CLAIM_LOST")
+                    await audit.get(
+                        WebsiteRevisionProposal, existing.website_proposal_id, with_for_update=True
+                    )
+                    existing = await audit.get(
+                        StudioWordPressRevision,
+                        claim.operation_id,
+                        with_for_update=True,
+                        populate_existing=True,
+                    )
+                    if existing is not None:
+                        existing.website_result_evidence = [
+                            *(existing.website_result_evidence or []),
+                            {
+                                "kind": "MEDIA_OBSERVED",
+                                "at_utc": datetime.now(UTC).isoformat(),
+                                "claim_lease_id": str(claim.lease_id),
+                                "claim_current": existing.lease_id == claim.lease_id,
+                                "reconciliation": claim.reconciliation,
+                                "receipt": value,
+                            },
+                        ]
+
+            receipt = await _execute(
+                adapter,
+                work,
+                reconciliation=claim.reconciliation,
+                on_media_observed=record_media_observation
+                if isinstance(work, WebsiteRevisionWork)
+                else None,
+            )
     except (WordPressError, AppError) as error:
         failure = error.code
     except TimeoutError:
@@ -323,12 +389,65 @@ async def run_next_wordpress_revision(
     except Exception:
         failure = "WORDPRESS_OPERATION_ERROR"
         logger.error("Unexpected WordPress revision failure for %s", claim.operation_id)
+    finally:
+        adapter.before_write = None
 
     async with sessions.begin() as session:
-        revision = await session.get(
-            StudioWordPressRevision, claim.operation_id, with_for_update=True
+        # Match cancel/execute lock ordering: proposal, then revision. No late response can
+        # silently promote a cancelled operation to the active successful revision chain.
+        from app.models.website_maintenance import WebsiteRevisionProposal
+
+        observed = await session.get(StudioWordPressRevision, claim.operation_id)
+        proposal = (
+            await session.get(
+                WebsiteRevisionProposal,
+                observed.website_proposal_id,
+                with_for_update=True,
+                populate_existing=True,
+            )
+            if observed and observed.website_proposal_id
+            else None
         )
+        revision = await session.get(
+            StudioWordPressRevision,
+            claim.operation_id,
+            with_for_update=True,
+            populate_existing=True,
+        )
+        if revision is not None and proposal:
+            event = {
+                "kind": "PHASE_RESULT",
+                "at_utc": datetime.now(UTC).isoformat(),
+                "phase": work.phase if work else revision.phase,
+                "claim_lease_id": str(claim.lease_id),
+                "claim_current": revision.lease_id == claim.lease_id,
+                "reconciliation": claim.reconciliation,
+                "failure": failure,
+                "receipt": {
+                    "id": receipt.id,
+                    "url": receipt.url,
+                    "media_receipts": receipt.media_receipts,
+                }
+                if receipt
+                else None,
+            }
+            revision.website_result_evidence = [*(revision.website_result_evidence or []), event]
         if revision is not None and revision.lease_id == claim.lease_id:
+            if proposal:
+                if receipt and revision.phase == "image" and revision.remote_media is None:
+                    revision.remote_media = receipt.media_receipts
+                if proposal.cancelled_at or proposal.expires_at <= datetime.now(UTC):
+                    receipt = None
+                    failure = "WCM_CANCELLED_OR_EXPIRED_RESULT_REQUIRES_REVIEW"
+                elif receipt:
+                    try:
+                        # Revalidation reads the pending verified media in memory.
+                        # Flush its evidence/media together with _record_result's
+                        # allowed state/phase transition, never a partial RUNNING update.
+                        with session.no_autoflush:
+                            await load_website_revision(session, revision, claim, adapter.target)
+                    except (AppError, WordPressError) as error:
+                        receipt, failure = None, error.code
             _record_result(
                 revision, claim, receipt, failure, write_attempted=adapter.write_attempted
             )

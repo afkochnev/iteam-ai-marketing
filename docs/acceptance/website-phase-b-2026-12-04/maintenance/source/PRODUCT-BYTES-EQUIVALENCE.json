@@ -1,0 +1,18 @@
+{
+  "status": "PASS_ALL_PRODUCT_AND_UI_BYTES_EXACTLY_REUSE_254_TESTED_SOURCE",
+  "tested_head": "4ad1da753c09ef931dc05a1797b6488cc175eefb",
+  "tested_digest": "c81803b2bc30785f633d138a96cf7c6d1d460149cd1924586ad0f7e8be68cb7d",
+  "final_harness_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "final_harness_digest": "5be672bbce5ac77ddda8351d252e1915af1a99414961570b0855b39ce47e546e",
+  "unchanged_source_files": 758,
+  "added_test_only_files": [
+    "e2e/lib/login-bootstrap-evidence.mjs",
+    "e2e/unit/login-bootstrap-evidence.test.mjs"
+  ],
+  "changed_test_only_files": [
+    "e2e/specs/website-maintenance.spec.mjs",
+    "scripts/acceptance/seed_wcm_maintenance_browser.py"
+  ],
+  "deleted_files": [],
+  "claims": "Runtime identity is frozen descriptor bytes. Git checkout line-ending metadata is not substituted for those hashes."
+}

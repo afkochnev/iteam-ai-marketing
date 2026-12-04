@@ -131,11 +131,11 @@ async def test_populated_0045_preserves_source_approval_and_raw_history(db_sessi
             original = await snapshot()
             module = migration_directory().get_revision("20261203_0046").module
 
-            def migrate(connection, direction):
+            def migrate(connection, direction, target_module=None):
                 with Operations.context(
                     MigrationContext.configure(connection, opts={"target_metadata": Base.metadata})
                 ):
-                    getattr(module, direction)()
+                    getattr(target_module or module, direction)()
 
             await (await session.connection()).run_sync(migrate, "upgrade")
             await session.commit()
@@ -147,11 +147,22 @@ async def test_populated_0045_preserves_source_approval_and_raw_history(db_sessi
             assert await snapshot() == original
             await (await session.connection()).run_sync(migrate, "upgrade")
             await session.commit()
+            # Current services require current schema. Bracket their fixture use
+            # with a real empty 0047 upgrade/downgrade; preserve the 0046 guard boundary.
+            maintenance = migration_directory().get_revision("20261204_0047").module
+            await (await session.connection()).run_sync(migrate, "upgrade", maintenance)
+            await session.commit()
             scope = await seed_scope(session)
             new_row = await session.scalar(
                 text("SELECT to_jsonb(r) FROM website_preparations r WHERE id=:id"),
                 {"id": scope.preparation.id},
             )
+            assert await session.scalar(text("SELECT count(*) FROM website_observations")) == 0
+            assert (
+                await session.scalar(text("SELECT count(*) FROM website_revision_proposals")) == 0
+            )
+            await (await session.connection()).run_sync(migrate, "downgrade", maintenance)
+            await session.commit()
             with pytest.raises(
                 DBAPIError, match="Cannot downgrade: Website Content Manager history exists"
             ):
@@ -190,7 +201,7 @@ def test_downgrade_locks_operation_receipts_before_inspecting_or_dropping_them()
 
 
 async def test_real_downgrade_excludes_concurrent_worker_receipt_write(db_session):
-    async with isolated_schema(db_session) as (factory, _engine):
+    async with isolated_schema(db_session, head="20261203_0046") as (factory, _engine):
         async with factory() as first, factory() as second:
             module = migration_directory().get_revision("20261203_0046").module
 

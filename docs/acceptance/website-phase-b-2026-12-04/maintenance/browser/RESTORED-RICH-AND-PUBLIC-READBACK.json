@@ -1,0 +1,42 @@
+{
+  "status": "PASS_DIAGNOSIS",
+  "created_utc": "2026-12-04T13:00:10.425093+00:00",
+  "exit_code": 0,
+  "source_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "worker_id": "cdaf6b385e2103604a12a8f055c0e8110aaa83d5d07186c492569bdf36df4a6b",
+  "working_calls": 0,
+  "script_sha256": "469cac7f24717661fa448cf385bc8ff0a5895f7926957b71dc35cbd2ff4e3530",
+  "stdout_sha256": "12ffdd05e937015f84257dc59e19598a7f718f52a96160801bda960f33a57502",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "observation": {
+    "status": "READONLY_RESTORED_PUBLIC_AND_RICH_METADATA",
+    "revision_id": "abe49425-cccf-4d6a-a107-1c6253f20241",
+    "raw_authenticated_rich_metadata": "PASS_EXACT_ADAPTER_CHECK",
+    "raw_response_sha256": "32b46b59bb82136bbae0cf6fe96febe8c24af089738b780b8829cb2a0d56a878",
+    "public_html_sha256": "0fcb438ff7efc76702e9f353d0ab8b2f77d9f3787f4cc831b21b6bfb2ce51cca",
+    "title_observed": "A verified service",
+    "title_expected": "A verified service",
+    "description_observed": [
+      "A careful description of our service."
+    ],
+    "description_expected": "A careful description of our service.",
+    "block_matches": [
+      {
+        "expected": "Evidence-based service\n\nA measured service helps teams explain their actual process.\n\nObserved evidence\n\nOnly retained sources support these expert statements.\n\n\u0417\u0430\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\n\nHuman review remains necessary for every proposed publication.",
+        "verbatim_present": true
+      }
+    ],
+    "visible_text_observed": "iTeam disposable B2 fixture Sample Page Evidence-based service Written by b2-author in B2 fixture articles Evidence-based service A measured service helps teams explain their actual process. Observed evidence Only retained sources support these expert statements. \u0417\u0430\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 Human review remains necessary for every proposed publication. Read our existing service page B2 approved \u2190B2 confirmed internal source Comments Leave a Reply Cancel reply Your email address will not be published. Required fields are marked * Comment * Name * Email * Website Save my name, email, and website in this browser for the next time I comment. More posts Evidence-based service December 4, 2026 B2 confirmed internal source December 4, 2026 Hello world! December 4, 2026 iTeam disposable B2 fixture Blog About FAQs Authors Events Shop Patterns Themes Twenty Twenty-Five Designed with WordPress",
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/wp-json/wp/v2/posts/5"
+      },
+      {
+        "method": "GET",
+        "path": "/verified-service/"
+      }
+    ],
+    "write_attempted": false
+  }
+}

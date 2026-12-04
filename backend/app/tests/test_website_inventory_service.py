@@ -211,6 +211,26 @@ class InventoryServiceTests(IsolatedAsyncioTestCase):
         self.assertIn("SOURCE_VERSION_CHANGED", result["reasons"])
         self.assertIn("SOURCE_APPROVAL_NOT_CURRENT", result["reasons"])
 
+    async def test_retained_cancelled_or_superseded_preparation_keeps_exact_provenance_only(self):
+        for status in ("CANCELLED", "SUPERSEDED"):
+            data = facts()
+            data.prep.status = status
+            self.assertEqual(await self.material(data), {})
+            data.session.scalar.side_effect = [data.bridge, data.prep.source_approval_id]
+            result = await WebsiteInventoryService(data.session)._material(
+                data.campaign,
+                data.studio,
+                data.placement,
+                data.site,
+                data.target,
+                retained_history=True,
+            )
+            self.assertTrue(result["mapping_valid"])
+            self.assertIn("PREPARATION_NOT_CURRENT", result["reasons"])
+            self.assertEqual(result["preparation_ref"]["preparation_id"], str(data.prep.id))
+            self.assertEqual(result["source_ref"], data.prep.input_snapshot["source"]["source_ref"])
+            self.assertEqual(data.prep.status, status)
+
     async def test_prepared_result_target_and_frozen_source_hash_are_both_required(self):
         data = facts()
         data.prep.result = copy.deepcopy(data.prep.result)

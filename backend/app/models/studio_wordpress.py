@@ -203,3 +203,10 @@ class StudioWordPressRevision(Base):
     reconcile_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reconcile_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reconciliation_failure_code: Mapped[str | None] = mapped_column(String(64))
+    website_proposal_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("website_revision_proposals.id", ondelete="RESTRICT"), unique=True
+    )
+    remote_media: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    website_result_evidence: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )

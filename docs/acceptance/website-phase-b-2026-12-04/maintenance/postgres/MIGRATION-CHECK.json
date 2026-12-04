@@ -1,0 +1,17 @@
+{
+  "phase": "schema_check",
+  "status": "PASS",
+  "created_utc": "2026-12-04T12:59:14.400685+00:00",
+  "plan_sha256": "0c14feb8f59186aab703a7a0fc115b33bbc0a25ecbbb66669780c0c407cbdbe3",
+  "source_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "source_digest": "5be672bbce5ac77ddda8351d252e1915af1a99414961570b0855b39ce47e546e",
+  "command_sha256": "6319d73bc42dd9556ceec5b40638c30be33cb7c5324b7e9004e1cd9dba76c1c0",
+  "working_calls": 0,
+  "model_provider_calls": 0,
+  "production_cms_calls": 0,
+  "old_unknown_execution_replayed": false,
+  "exit_code": 0,
+  "completed_utc": "2026-12-04T12:59:16.784589+00:00",
+  "stdout_sha256": "43d345b67ace77ab8c4cbf575a3baddf66e8623cf7d1e0b78e602b1d641ecf50",
+  "stderr_sha256": "255cc8d0e54a22e2a5f8adea3e4babf6d773942e2952ab267c927eaf398b156f"
+}

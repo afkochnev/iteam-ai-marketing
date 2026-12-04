@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "phase": "e2e_guards",
+  "completed_utc": "2026-12-04T13:15:57.489063+00:00",
+  "exit_code": 0,
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "command_sha256": "1f3fa36f1fb52c7c02554d75a9d6d44f23be413bb4135dd1814a7af0cdec1c2e",
+  "stdout_sha256": "31370773821745ab0a6aff3936fbfb3ef515591e7ccf41d2265389f17a5ffbae",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "lockfile_dependencies_reused": "Exact retained npm-ci dependency versions; no fresh install",
+  "cache_only_config_override_sha256": "86459e2a45fb3c6d547d7ee3e36b3982915dfaefc40b5734725ec27060bb935d",
+  "working_calls": 0,
+  "cms_http_calls": 0,
+  "model_provider_calls": 0
+}

@@ -1,0 +1,9 @@
+{
+  "status": "FAIL_ROLLBACK_ONLY_PLSQL_PARSE",
+  "source_sha256": "0d57f33dca7ccc5f8dd0dbde08e611b9cb7782337ffcf7d66854199d5c7b8086",
+  "exit_code": 3,
+  "stdout": "BEGIN\n",
+  "stderr": "ERROR:  syntax error at end of input\nLINE 32: ...ASE WHEN jsonb_typeof(NEW.website_result_evidence) = 'array'\n                                                                        ^\n",
+  "working_calls": 0,
+  "permanent_database_changes": false
+}

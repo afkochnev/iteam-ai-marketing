@@ -1,0 +1,17 @@
+{
+  "phase": "test_check",
+  "status": "PASS",
+  "created_utc": "2026-12-04T13:15:02.956390+00:00",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "working_calls": 0,
+  "production_cms_calls": 0,
+  "model_provider_calls": 0,
+  "cms_http_calls": 0,
+  "command_sha256": "1bd315a1e640a17e39afe0c4422aef5872d90abec22753b16932eeace17f1e97",
+  "stdin_sha256": null,
+  "exit_code": 0,
+  "completed_utc": "2026-12-04T13:15:15.764612+00:00",
+  "stdout_sha256": "43d345b67ace77ab8c4cbf575a3baddf66e8623cf7d1e0b78e602b1d641ecf50",
+  "stderr_sha256": "255cc8d0e54a22e2a5f8adea3e4babf6d773942e2952ab267c927eaf398b156f"
+}

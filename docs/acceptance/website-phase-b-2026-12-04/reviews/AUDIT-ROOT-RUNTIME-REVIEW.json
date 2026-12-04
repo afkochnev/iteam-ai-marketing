@@ -1,0 +1,22 @@
+{
+  "status": "PASS_INDEPENDENT_B3_SCOPED_EVIDENCE_AND_PUBLIC_BOUNDARY",
+  "observed_utc": "2026-12-04T13:38:42.911860+00:00",
+  "archive_sha256": "98ccac8d70484ee44504a0e0a1bd1d343168de3b9ade6e098cdc8b5eb18c5d93",
+  "public_payload_files": 28,
+  "all_payload_hashes_and_crc_pass": true,
+  "all_source_file_sha256_verified": 777,
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "actual_operational_values_compared_in_RAM": 17,
+  "operational_values_exported": 0,
+  "all67_business_tables_equal_accepted_B2_baseline_and_after": true,
+  "actual_SELECT_only_readonly_role_and_NOLOGIN_closure": true,
+  "actual_B2_observation_allowlist_and_API_DOM_binding": true,
+  "normal_login_and_GET_only_behavior": true,
+  "desktop_and_mobile_screenshots_viewed_by_root": true,
+  "sticky_global_navigation_overlays_scrolled_component_screenshot": true,
+  "no_horizontal_overflow": true,
+  "retained_failures_not_promoted_to_pass": true,
+  "scope": "Stored partial observation inventory, literal text/phrase comparison and explicit observation age; semantic staleness/duplication/topic adequacy and live external links remain NOT_ASSESSED; no web analytics, release mutation, merge or deployment.",
+  "native_or_browser_or_working_calls_by_this_review": 0
+}

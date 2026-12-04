@@ -17,6 +17,8 @@ const API_READS = [
   new RegExp(`^/content/${UUID}(?:/versions)?$`),
   new RegExp(`^/(?:tasks|approvals|agents|agent-runs|experiments|feedback-analysis|publication-plans|optimization-proposals)/${UUID}$`),
   new RegExp(`^/optimization-actions/${UUID}/provenance$`),
+  new RegExp(`^/campaigns/${UUID}/(?:website-inventory|website-maintenance|website-audit|website-preparations|website-site-snapshots|studio/assets)$`),
+  new RegExp(`^/(?:website-revision-proposals|website-preparations)/${UUID}$`),
 ];
 
 function scopedKnowledgeRead(path, url) {

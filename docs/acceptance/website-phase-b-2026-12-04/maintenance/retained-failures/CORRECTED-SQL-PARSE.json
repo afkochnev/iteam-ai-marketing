@@ -1,0 +1,9 @@
+{
+  "status": "PASS_ROLLBACK_ONLY_PLSQL_PARSE",
+  "source_sha256": "d52f71843b7e7bb1e225651570c6c3c9acaa2ac2c51c498e44b10e36d37f0186",
+  "exit_code": 0,
+  "stdout": "BEGIN\nCREATE FUNCTION\nROLLBACK\n",
+  "stderr": "",
+  "working_calls": 0,
+  "permanent_database_changes": false
+}

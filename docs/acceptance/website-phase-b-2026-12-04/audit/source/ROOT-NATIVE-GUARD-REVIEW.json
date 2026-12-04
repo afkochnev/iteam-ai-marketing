@@ -1,0 +1,14 @@
+{
+    "status":  "PASS_ROOT_B3_ISOLATED_NATIVE_SCOPE_REVIEW",
+    "source_head":  "68301e64093233a35c5fb50dabe0368a03cbd89c",
+    "source_digest":  "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+    "accepted_postgres_id":  "011c507fff6fd468c948b4063535c06fe8056d836b8fea4c5bc826f604ec8029",
+    "read_role":  "wcm_b3_read_a3cd5cfab075",
+    "runtime_harness_sha256":  "ebe636393c32e7becf589c423791531e28935dbc513a3ddbf141606d0652a6f3",
+    "scope":  "New nonce B3 test DB plus SELECT-only role on exact accepted B2 server, API18049/frontend13049, no model/CMS credentials or workers/forwarder, all67 before-after fingerprints",
+    "business_mutations_authorized":  false,
+    "working_0045_or_0046_actions_authorized":  false,
+    "re_review_required_after_harness_changes":  true,
+    "actual_read_role_proof_sha256":  "a86e9d83e6e85a0128618a964c37354d39ada514d59c95baafcba5c371ff32ee",
+    "reviewed_delta":  "Fresh nonoverlap internal subnet; original failed unused-runtime connection preserved; zero-table precondition before new correct scoped migration; frozen777 unchanged; actual SELECT-only role/default-readonly proof"
+}

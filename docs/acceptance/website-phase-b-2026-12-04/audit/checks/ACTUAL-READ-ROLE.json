@@ -1,0 +1,28 @@
+{
+  "status": "PASS_ACTUAL_ROLE_CONNECTION_DEFAULT_READONLY_AND_SELECT_ONLY_ALL67",
+  "created_utc": "2026-12-04T13:18:36.247481+00:00",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "accepted_postgres_id": "011c507fff6fd468c948b4063535c06fe8056d836b8fea4c5bc826f604ec8029",
+  "fixture_nonce": "99af38bc1f01400a8cb83f5a1a0d93d4",
+  "observed": {
+    "role": "wcm_b3_read_a3cd5cfab075",
+    "default_transaction_read_only": "on",
+    "transaction_read_only": "on",
+    "superuser": false,
+    "create_role": false,
+    "create_database": false,
+    "replication": false,
+    "public_table_count": 67,
+    "all_public_select": true,
+    "any_public_write": false,
+    "database_schema_create": false,
+    "public_schema_create": false
+  },
+  "script_sha256": "63701e3a26777c68e158a92316aab1518aa1c9bd1455f3c92a93c90e8fe61c97",
+  "stdout_sha256": "602150f22962a97a7fc6b00024e50f08f64cd99e152cc3a699342ba0b0a1bcf6",
+  "working_calls": 0,
+  "cms_http_calls": 0,
+  "model_provider_calls": 0,
+  "business_row_writes": 0
+}

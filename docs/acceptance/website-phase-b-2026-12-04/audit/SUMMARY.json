@@ -1,0 +1,21 @@
+{
+  "status": "SCOPED_B3_RUNTIME_PASS_PENDING_FINAL_INDEPENDENT_ACCEPTANCE",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "tests": {
+    "python": 31,
+    "real_postgres_cases": 3,
+    "frontend": 512,
+    "node_guards": 57,
+    "mypy_application_files": 234
+  },
+  "ruff_seven_changed_b3_python_files": "PASS observed in native tool run",
+  "source_files": 777,
+  "before_after_business_tables_identical": 67,
+  "real_retained_b2_observations_only": true,
+  "cms_http_calls": 0,
+  "real_model_calls": 0,
+  "semantic_staleness_duplicates_topic_adequacy": "NOT_ASSESSED",
+  "web_metrics": "NOT_IMPLEMENTED",
+  "no_phase_b_completion_or_merge_or_deployment_claim": true
+}

@@ -1,0 +1,42 @@
+{
+  "status": "RUNTIME_VERIFIED_PENDING_FINAL_INDEPENDENT_ROOT_ACCEPTANCE",
+  "fixture_nonce": "99af38bc1f01400a8cb83f5a1a0d93d4",
+  "campaign_id": "f96250ea-3cd9-4df7-ac8c-6e9801661b7e",
+  "placement_id": "8e7f1b73-a121-4513-bbc4-67430a7a5f92",
+  "runtime_evidence_sha256": "d9b38092d15fb558efe84e88a28b08b3dbe5574f2cdbe985dc449ef918463a49",
+  "observation_allowlist": [
+    {
+      "id": "85e8ccec-4646-453d-ad43-e0b58f3390f5",
+      "observation_hash": "1e051378c5648f26b0fec9261b4cbfb6fe128eba897baa65633c2d540f41db8e"
+    },
+    {
+      "id": "abaca5c5-639d-4c8b-8b92-c8c6c75aeef9",
+      "observation_hash": "1fc758438de17cef2193f79284e5a367c5a380c7f241563ef8c6848eee562761"
+    },
+    {
+      "id": "c6dcef78-47c7-4ede-adf5-384667c06306",
+      "observation_hash": "870f0047b9ada3751949878bd0afde1444ad4980673decfd90e87bca680a7060"
+    },
+    {
+      "id": "b8845a14-4a3b-4a7e-89c5-db86cf86ace3",
+      "observation_hash": "68aeecb0dd78f3acbb2f40f26c9e7ef5a7a6d5072e17c7841fb40b42c18aa86e"
+    }
+  ],
+  "network": {
+    "id": "6dde1eb12044a9da54b3947056703983e64506b1d2bf323007c0598774b2f4fe",
+    "name": "iteam_b2_99af38bc1f01_network",
+    "subnet": "10.236.2.0/28"
+  },
+  "postgres_container": {
+    "id": "011c507fff6fd468c948b4063535c06fe8056d836b8fea4c5bc826f604ec8029",
+    "image": "sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32"
+  },
+  "redis_container": {
+    "id": "c175d54bc467dae6572e831673daa86bf953c67510bfa3dc56698c0ed9aa3e03",
+    "image": "sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3"
+  },
+  "app_api_and_revision_worker_stopped": true,
+  "source_head": "b3d57c8950276c3257a95c1b1c189fe72c319916",
+  "source_digest": "5be672bbce5ac77ddda8351d252e1915af1a99414961570b0855b39ce47e546e",
+  "reuse_rule": "B3 requires independent exact new source/read-only API scope and before/after all-table proofs. No working source, private state or model credentials are authorized by this handoff."
+}

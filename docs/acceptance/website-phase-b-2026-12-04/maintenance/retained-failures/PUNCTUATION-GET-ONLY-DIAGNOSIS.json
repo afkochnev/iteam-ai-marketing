@@ -1,0 +1,42 @@
+{
+  "status": "PASS_DIAGNOSIS",
+  "created_utc": "2026-12-04T12:46:32.092198+00:00",
+  "exit_code": 0,
+  "source_head": "4ad1da753c09ef931dc05a1797b6488cc175eefb",
+  "worker_id": "8694a0abedcee3040734a32b4373707a53688fcafe4332fb9fc27057617e3106",
+  "working_calls": 0,
+  "script_sha256": "f2f282bd1d493967e1ec9d733e16188902dc6694ae02a053d4a835d3c476b2c2",
+  "stdout_sha256": "7c52c827fe066e4a063c64a9853be43df3c646731ddb2b087fa9248c63e66ce4",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "observation": {
+    "status": "READONLY_PUBLIC_MISMATCH_DIAGNOSIS",
+    "revision_id": "ea0b49e8-132a-4f96-a746-6119dd018350",
+    "raw_authenticated_rich_metadata": "PASS_EXACT_ADAPTER_CHECK",
+    "raw_response_sha256": "07541f46a8bbaddb04266790ff8383e76ceb4b44d1b7f64867322eb3aeefd6e6",
+    "public_html_sha256": "8e19dec01f7f19ae4a8839ec160f046df5b551793c57e04e0b4fe091f0ca1897",
+    "title_observed": "Updated service evidence",
+    "title_expected": "Updated service evidence",
+    "description_observed": [
+      "A newly reviewed description from retained synthetic evidence."
+    ],
+    "description_expected": "A newly reviewed description from retained synthetic evidence.",
+    "block_matches": [
+      {
+        "expected": "Evidence-based service\n\nA measured service helps teams explain their actual process.\n\nObserved evidence\n\nOnly retained sources support these expert statements.\n\n\u0417\u0430\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435\n\nHuman review remains necessary for every proposed publication.\n\nA reader's \"quoted\" phrase & a measured update -- retained evidence.",
+        "verbatim_present": false
+      }
+    ],
+    "visible_text_observed": "iTeam disposable B2 fixture Sample Page Evidence-based service Written by b2-author in B2 fixture articles Evidence-based service A measured service helps teams explain their actual process. Observed evidence Only retained sources support these expert statements. \u0417\u0430\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 Human review remains necessary for every proposed publication. A reader's \"quoted\" phrase & a measured update \u2014 retained evidence. Read our existing service page B2 approved \u2190B2 confirmed internal source Comments Leave a Reply Cancel reply Your email address will not be published. Required fields are marked * Comment * Name * Email * Website Save my name, email, and website in this browser for the next time I comment. More posts Evidence-based service December 4, 2026 B2 confirmed internal source December 4, 2026 Hello world! December 4, 2026 iTeam disposable B2 fixture Blog About FAQs Authors Events Shop Patterns Themes Twenty Twenty-Five Designed with WordPress",
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/wp-json/wp/v2/posts/5"
+      },
+      {
+        "method": "GET",
+        "path": "/verified-service/"
+      }
+    ],
+    "write_attempted": false
+  }
+}

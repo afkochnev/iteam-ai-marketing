@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "source_head": "68301e64093233a35c5fb50dabe0368a03cbd89c",
+  "source_digest": "ba854e55d2c0d6f0d15a92fd14a4735c0298cb42200066deec06dfe635cf7fd5",
+  "completed_utc": "2026-12-04T13:21:04.046121+00:00",
+  "command": "python -m mypy app --exclude app/tests",
+  "exit_code": 0,
+  "scope_source": ".github/workflows/ci.yml line54; production modules strict; pytest gates test code",
+  "broader_untyped_test_failure_retained": true,
+  "stdout_sha256": "8de9f877baeb51a6a84f1c6ec29a1839361fb6305a12187d721e2daa68313b6b",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "working_calls": 0
+}

@@ -1,0 +1,67 @@
+{
+  "status": "PASS_INDEPENDENT_HOST_PURE_TESTS_ONLY",
+  "created_at_utc": "2026-12-04T11:02:00.944112+00:00",
+  "backend_manifest_sha256": "a6f59f67349e69e2d7e983983b04b16fefe96f763359b996aed4f4f942fb3b09",
+  "ui_manifest_sha256": "54b6002b58d135936021da58edda5a8ea22d0d2c0c96555a72e085d13c2020d8",
+  "source_hashes_match_before_after": true,
+  "python": {
+    "passed": 98,
+    "failed": 0,
+    "exit_code": 0,
+    "duration_seconds": 2.15,
+    "interpreter": "../website-content-manager-phase-b-20261204/.venv/Scripts/python.exe",
+    "interpreter_flag": "-B",
+    "conftest_loading": false,
+    "cacheprovider": false,
+    "cwd": "new empty tempfile directory; returned to original cwd before cleanup",
+    "inherited_environment": "removed; retained only system paths and supplied synthetic APP_ENV/database URLs",
+    "dotenv_read": false,
+    "default_real_http_transport": "denied by injected raising function",
+    "asyncpg_connect": "denied by injected raising function",
+    "modules": [
+      "test_website_revision_adapter_rich.py",
+      "test_website_revision_work.py",
+      "test_website_maintenance_readers.py",
+      "test_website_maintenance_service.py",
+      "test_studio_wordpress_revision_adapter.py",
+      "test_website_wordpress_preparation.py",
+      "test_website_inventory_service.py"
+    ],
+    "pytest_options": [
+      "--noconftest",
+      "-p",
+      "pytest_asyncio.plugin",
+      "-c",
+      "backend/pyproject.toml",
+      "-q",
+      "-p",
+      "no:cacheprovider"
+    ],
+    "stdout_result": "98 passed in 2.15s",
+    "prior_wrapper_attempt": "98 tests passed; Windows tempfile cleanup failed because process cwd still referred to temp directory. Wrapper corrected and complete 98-test run repeated with clean exit0 and post-run source hash assertions."
+  },
+  "frontend": {
+    "passed": 16,
+    "failed": 0,
+    "test_files": 1,
+    "exit_code": 0,
+    "unhandled_errors": 0,
+    "runner": "Vitest 5.0.1 startVitest Node API",
+    "module": "frontend/tests/website-maintenance.test.tsx",
+    "vite_overrides": {
+      "envDir": false,
+      "cacheDir": "separate new tempfile cache directory"
+    },
+    "config": "frontend/vitest.config.ts",
+    "run": true,
+    "watch": false,
+    "stdout_result": "Test Files 1 passed (1); Tests 16 passed (16)"
+  },
+  "real_pg_tests_executed": 0,
+  "real_wordpress_requests": 0,
+  "real_provider_calls": 0,
+  "browser_ui_runs": 0,
+  "working_calls": 0,
+  "source_edits": 0,
+  "private_files_read": false
+}

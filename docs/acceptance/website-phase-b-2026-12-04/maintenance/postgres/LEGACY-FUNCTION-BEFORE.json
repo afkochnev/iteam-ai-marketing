@@ -1,0 +1,17 @@
+{
+  "phase": "legacy_guard_before_upgrade_readonly",
+  "status": "PASS",
+  "created_utc": "2026-12-04T12:37:32.691512+00:00",
+  "plan_sha256": "18a611b15c43fade1f3ab812b5e4409bf9b00516db79b6cf27861f48ec0bef71",
+  "source_head": "4ad1da753c09ef931dc05a1797b6488cc175eefb",
+  "source_digest": "c81803b2bc30785f633d138a96cf7c6d1d460149cd1924586ad0f7e8be68cb7d",
+  "working_calls": 0,
+  "model_provider_calls": 0,
+  "production_cms_calls": 0,
+  "command_sha256": "0bcd1ad1026d539019902c3f19db553be093dd7d8e3ace37e73e8ec1ef4e731e",
+  "exact_readonly_comparison": true,
+  "exit_code": 0,
+  "completed_utc": "2026-12-04T12:37:32.777012+00:00",
+  "stdout_sha256": "cb3fdfabfeb70a0028d21496f47cda8d7e97d3db3d5fa6abcd68327417cb7b27",
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

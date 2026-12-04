@@ -107,18 +107,24 @@ class StudioWordPressRevisionService(StudioWordPressService):
                 409,
             )
 
+        candidate = await self.studio.read_version(
+            user_id, campaign_id, confirmation.article_version_id
+        )
+        if (
+            getattr(original.payload, "website", None) is not None
+            or getattr(candidate.payload, "website", None) is not None
+        ):
+            raise AppError(
+                "WEBSITE_CONTENT_REVISION_PHASE_B",
+                "Use the exact Website maintenance proposal, new approval and separate execution.",
+                409,
+            )
         approved, replacement_payload = await read_approved_website_article(
             self.studio, user_id, campaign_id, confirmation.article_version_id
         )
         _, original_payload = await read_approved_website_article(
             self.studio, user_id, campaign_id, original.id
         )
-        if original_payload.website is not None or replacement_payload.website is not None:
-            raise AppError(
-                "WEBSITE_CONTENT_REVISION_PHASE_B",
-                "Обновление подготовленных страниц будет доступно на этапе B; история сохранена.",
-                409,
-            )
         if approved.asset_id != original.asset_id:
             raise AppError("WORDPRESS_REVISION_ASSET", "Выберите версию этой статьи.", 409)
         current_version_id = current.article_version_id if current else original.id
@@ -197,9 +203,19 @@ class StudioWordPressRevisionService(StudioWordPressService):
         *,
         lock: bool,
     ) -> tuple[StudioWordPressDelivery, ContentAssetVersionResponse]:
-        original, _ = await read_approved_website_article(
-            self.studio, user_id, campaign_id, version_id
-        )
+        original = await self.studio.read_version(user_id, campaign_id, version_id)
+        # A retained baseline is history, not current Writer/preparation authorization.
+        # Direct rich mutation remains blocked above; the typed B workflow grants new authority.
+        if original.approval is None:
+            raise AppError(
+                "STUDIO_ARTICLE_APPROVAL_REQUIRED", "Retained approval is unavailable.", 409
+            )
+        if getattr(original.payload, "website", None) is not None:
+            from app.services.website_maintenance_service import WebsiteMaintenanceService
+
+            await WebsiteMaintenanceService(self.session).retained(campaign_id, version_id, target)
+        else:
+            await read_approved_website_article(self.studio, user_id, campaign_id, version_id)
         delivery = await self._delivery(campaign_id, version_id, target.url, lock=lock)
         if delivery is None:
             raise AppError("WORDPRESS_PUBLICATION_REQUIRED", "Опубликуйте статью в WordPress.", 409)
@@ -326,7 +342,12 @@ class StudioWordPressRevisionService(StudioWordPressService):
                 ContentAssetApproval,
                 ContentAssetApproval.version_id == ContentAssetVersion.id,
             )
-            .where(ContentAssetVersion.asset_id == asset_id)
+            .where(
+                ContentAssetVersion.campaign_id == delivery.campaign_id,
+                ContentAssetVersion.workspace_id == delivery.workspace_id,
+                (ContentAssetVersion.asset_id == asset_id)
+                | ContentAssetVersion.id.in_([row.article_version_id for row in history]),
+            )
             .order_by(ContentAssetVersion.version_number.desc())
         )
         options = {
