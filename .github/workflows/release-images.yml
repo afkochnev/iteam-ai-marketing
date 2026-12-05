@@ -4,6 +4,12 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      acceptance_pr:
+        description: Merged maintenance acceptance PR for the fixed 0045 CTA release
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -11,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   images:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -80,4 +86,141 @@ jobs:
         with:
           name: release-${{ matrix.component }}-${{ github.event.workflow_run.head_sha }}
           path: release-${{ matrix.component }}.json
+          if-no-files-found: error
+  hotfix-source:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.repository == 'afkochnev/iteam-ai-marketing'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify fixed maintenance source
+        working-directory: control
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPTANCE_PR: ${{ inputs.acceptance_pr }}
+          SOURCE_OUTPUT: ${{ github.workspace }}/hotfix-source.json
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/hotfix_0045_release.py source --acceptance-pr "$ACCEPTANCE_PR" --output "$SOURCE_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hotfix-0045-source-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          path: hotfix-source.json
+          if-no-files-found: error
+  hotfix-images:
+    needs: hotfix-source
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.repository == 'afkochnev/iteam-ai-marketing'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: hotfix-0045-source-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          path: source
+          persist-credentials: false
+      - name: Bind exact application source and trusted workflow
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C source rev-parse HEAD)" = e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          test "$(git -C source rev-parse HEAD^{tree})" = 030b8d5f3f244cf88b05b1478e7d60db85419225
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          source = json.loads(Path('hotfix-source.json').read_text())
+          if (source['app_sha'] != 'e8b5517ec75cfa059f638f3ee2dadaed361d16c4'
+              or source['tree'] != '030b8d5f3f244cf88b05b1478e7d60db85419225'
+              or source['baseline_sha'] != 'b17f629fcb3d354b2c41ef137db4a434ddfec90f'
+              or source['schema'] != '20261203_0045'
+              or source['control_workflow_sha'] != os.environ['GITHUB_SHA']):
+              raise SystemExit('HOTFIX_SOURCE_BINDING_MISMATCH')
+          PYCODE
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build exact 0045 application images
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: source/${{ matrix.component }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository }}-${{ matrix.component }}:sha-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          labels: |
+            org.opencontainers.image.revision=e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            BUILD_SHA=e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+            NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+          provenance: mode=max
+          sbom: true
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac
+      - name: Sign immutable hotfix image and record source lineage
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository }}-${{ matrix.component }}
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes "$IMAGE@$DIGEST"
+          python3 - <<'PYCODE'
+          import json, os, re
+          from pathlib import Path
+          component = os.environ['COMPONENT']
+          digest = os.environ['DIGEST']
+          source = json.loads(Path('hotfix-source.json').read_text())
+          if (component not in {'backend', 'frontend'}
+              or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
+              or source['control_workflow_sha'] != os.environ['GITHUB_SHA']
+              or os.environ['GITHUB_RUN_ATTEMPT'] != '1'):
+              raise SystemExit('HOTFIX_BUILD_RECORD_MISMATCH')
+          Path('hotfix-release-' + component + '.json').write_text(json.dumps({
+              'source': source,
+              'component': component,
+              'image': os.environ['IMAGE'] + '@' + digest,
+              'platforms': ['linux/amd64', 'linux/arm64'],
+              'frontend_api_url': 'http://localhost:8000/api/v1',
+              'build_run_id': int(os.environ['GITHUB_RUN_ID']),
+              'build_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
+              'build_workflow_sha': os.environ['GITHUB_SHA'],
+          }, sort_keys=True, indent=2) + '\n')
+          PYCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hotfix-0045-release-${{ matrix.component }}-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          path: hotfix-release-${{ matrix.component }}.json
           if-no-files-found: error

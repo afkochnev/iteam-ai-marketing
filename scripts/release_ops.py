@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -1111,6 +1110,8 @@ def switch(
 
 @contextlib.contextmanager
 def locked_state(state: Path):
+    import fcntl
+
     require(state.is_absolute() and not state.is_symlink(), "UNSAFE_STATE_DIRECTORY")
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     metadata = state.stat()
