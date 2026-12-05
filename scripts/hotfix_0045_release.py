@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""Verify one schema-static 0045 hotfix. No sign, deploy or settings commands."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import re
+import stat
+import subprocess
+import tempfile
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import release_ops as ops
+
+REPO = "afkochnev/iteam-ai-marketing"
+OWNER = "afkochnev"
+OWNER_ID = 186186368
+APP_SHA = "e8b5517ec75cfa059f638f3ee2dadaed361d16c4"
+APP_TREE = "030b8d5f3f244cf88b05b1478e7d60db85419225"
+BASELINE = "b17f629fcb3d354b2c41ef137db4a434ddfec90f"
+SCHEMA = "20261203_0045"
+MAINTENANCE = "release/0045"
+CI_RUN = 47565120289
+CI_NUMBER = 893
+CI_BRANCH = "codex/hotfix-0045-cta-17553-e8b5517"
+CHECKS = {"backend", "frontend", "runtime-admission", "migration-activation", "release-tools"}
+SOURCE_ARTIFACT = "hotfix-0045-source-" + APP_SHA
+APPROVED_ARTIFACT = "approved-hotfix-0045-release"
+MAX_BYTES = 4 * 1024 * 1024
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
+
+
+def require(value: Any, code: str) -> None:
+    ops.require(value, "HOTFIX0045_" + code)
+
+
+def positive(value: Any) -> int:
+    require(type(value) is int and value > 0, "INVALID_ID")
+    return value
+
+
+def timestamp(value: Any) -> datetime:
+    require(isinstance(value, str), "INVALID_TIME")
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        require(result.utcoffset() is not None, "INVALID_TIME")
+        return result.astimezone(UTC)
+    except (ValueError, OverflowError):
+        raise ops.ReleaseError("HOTFIX0045_INVALID_TIME") from None
+
+
+def sha256(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def encoded(value: Any) -> bytes:
+    return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
+
+
+def same_json(left: Any, right: Any) -> bool:
+    return encoded(left) == encoded(right)
+
+
+def save_new(path: Path, value: Any) -> None:
+    # Native Windows verification must not depend on generic deployment locks,
+    # fchmod, or opening a directory fd. Never replace an existing result.
+    data = encoded(value)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def parse(data: bytes) -> Any:
+    require(0 < len(data) <= MAX_BYTES, "INVALID_JSON")
+
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            require(key not in result, "DUPLICATE_JSON_KEY")
+            result[key] = value
+        return result
+
+    def constant(_value):
+        raise ops.ReleaseError("HOTFIX0045_INVALID_JSON")
+
+    try:
+        return json.loads(data.decode("utf-8"), object_pairs_hook=pairs, parse_constant=constant)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ops.ReleaseError("HOTFIX0045_INVALID_JSON") from None
+
+
+def pages(endpoint: str, key: str) -> list[dict[str, Any]]:
+    result = []
+    for page in range(1, 11):
+        separator = "&" if "?" in endpoint else "?"
+        value = ops.gh(f"{endpoint}{separator}per_page=100&page={page}")
+        require(type(value) is dict and type(value.get("total_count")) is int
+                and type(value.get(key)) is list, "INVALID_LIST")
+        result.extend(value[key])
+        require(len(result) <= value["total_count"] <= 1000, "INVALID_LIST")
+        if len(result) == value["total_count"]:
+            return result
+        require(len(value[key]) == 100, "INCOMPLETE_LIST")
+    raise ops.ReleaseError("HOTFIX0045_INCOMPLETE_LIST")
+
+
+def repository(info: dict[str, Any]) -> None:
+    home, head = info.get("repository"), info.get("head_repository")
+    require(type(home) is dict and type(head) is dict
+            and home.get("full_name") == head.get("full_name") == REPO
+            and type(home.get("id")) is int and home["id"] > 0
+            and type(head.get("id")) is int and home["id"] == head["id"], "FOREIGN_REPOSITORY")
+
+
+def trusted_run(run_id: int, workflow: str, *, completed: bool = True) -> dict[str, Any]:
+    info = ops.gh(f"actions/runs/{positive(run_id)}")
+    require(type(info) is dict, "UNTRUSTED_WORKFLOW")
+    repository(info)
+    require(info.get("id") == run_id and type(info.get("id")) is int
+            and info.get("path") == ".github/workflows/" + workflow
+            and info.get("event") == "workflow_dispatch" and info.get("head_branch") == "main"
+            and isinstance(info.get("head_sha"), str) and SHA.fullmatch(info["head_sha"]),
+            "UNTRUSTED_WORKFLOW")
+    require(type(info.get("run_attempt")) is int and info["run_attempt"] == 1,
+            "RERUN_FORBIDDEN")
+    require((info.get("status"), info.get("conclusion")) ==
+            (("completed", "success") if completed else ("in_progress", None)),
+            "WORKFLOW_NOT_SUCCESSFUL")
+    require(timestamp(info.get("run_started_at")) <= timestamp(info.get("updated_at"))
+            <= datetime.now(UTC), "INVALID_TIME")
+    return info
+
+
+def protected_branch(name: str) -> dict[str, Any]:
+    value = ops.gh("branches/" + quote(name, safe=""))
+    require(type(value) is dict and value.get("name") == name
+            and value.get("protected") is True and type(value.get("commit")) is dict,
+            "BRANCH_NOT_PROTECTED")
+    return value
+
+
+def check_ci(info: dict[str, Any], sha: str, branch: str) -> None:
+    require(type(info) is dict, "EXACT_CI_REQUIRED")
+    repository(info)
+    require(type(info.get("id")) is int and info["id"] > 0
+            and type(info.get("run_number")) is int and info["run_number"] > 0
+            and type(info.get("run_attempt")) is int and info["run_attempt"] == 1
+            and info.get("path") == ".github/workflows/ci.yml"
+            and info.get("event") == "push" and info.get("head_sha") == sha
+            and info.get("head_branch") == branch
+            and info.get("status") == "completed" and info.get("conclusion") == "success",
+            "EXACT_CI_REQUIRED")
+    jobs = pages(f"actions/runs/{info['id']}/attempts/1/jobs", "jobs")
+    for name in CHECKS:
+        matching = [job for job in jobs if type(job) is dict and job.get("name") == name]
+        require(len(matching) == 1 and matching[0].get("status") == "completed"
+                and matching[0].get("conclusion") == "success"
+                and matching[0].get("run_id") == info["id"]
+                and matching[0].get("head_sha") == sha, "CI_CHECKS_NOT_GREEN")
+
+
+def exact_ci() -> None:
+    info = ops.gh(f"actions/runs/{CI_RUN}")
+    require(type(info) is dict and type(info.get("id")) is int and info["id"] == CI_RUN
+            and type(info.get("run_number")) is int and info["run_number"] == CI_NUMBER,
+            "EXACT_CI_REQUIRED")
+    check_ci(info, APP_SHA, CI_BRANCH)
+
+
+def acceptance_ci(merge_sha: str) -> dict[str, Any]:
+    endpoint = ("actions/workflows/ci.yml/runs?branch=" + quote(MAINTENANCE, safe="")
+                + "&event=push&head_sha=" + merge_sha)
+    matches = [run for run in pages(endpoint, "workflow_runs")
+               if type(run) is dict and run.get("head_sha") == merge_sha]
+    require(len(matches) == 1, "ACCEPTANCE_CI_MISSING_OR_AMBIGUOUS")
+    run = ops.gh(f"actions/runs/{positive(matches[0].get('id'))}")
+    require(type(run) is dict and type(run.get("id")) is int
+            and run["id"] == matches[0]["id"], "EXACT_CI_REQUIRED")
+    check_ci(run, merge_sha, MAINTENANCE)
+    return run
+
+
+def source(acceptance_pr: int, control_sha: str) -> dict[str, Any]:
+    positive(acceptance_pr)
+    require(isinstance(control_sha, str) and SHA.fullmatch(control_sha)
+            and control_sha not in {APP_SHA, BASELINE}, "INVALID_CONTROL_SHA")
+    ops.accepted(control_sha)
+    protected_branch("main")
+    branch = protected_branch(MAINTENANCE)
+    pr = ops.gh(f"pulls/{acceptance_pr}")
+    require(type(pr) is dict and type(pr.get("number")) is int
+            and pr["number"] == acceptance_pr and pr.get("merged") is True
+            and pr.get("state") == "closed" and pr.get("merged_at") is not None,
+            "ACCEPTANCE_PR_NOT_MERGED")
+    for side in ("head", "base"):
+        repo = (pr.get(side) or {}).get("repo") or {}
+        require(repo.get("full_name") == REPO and type(repo.get("id")) is int
+                and repo["id"] > 0, "ACCEPTANCE_PR_FOREIGN_REPOSITORY")
+    require(pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"],
+            "ACCEPTANCE_PR_FOREIGN_REPOSITORY")
+    require(pr["head"].get("sha") == APP_SHA and pr["base"].get("ref") == MAINTENANCE,
+            "ACCEPTANCE_PR_WRONG_SOURCE")
+    owner = pr.get("merged_by") or {}
+    require(owner.get("login") == OWNER and owner.get("type") == "User"
+            and type(owner.get("id")) is int and owner["id"] == OWNER_ID,
+            "OWNER_ACCEPTANCE_REQUIRED")
+    merge_sha = pr.get("merge_commit_sha")
+    require(isinstance(merge_sha, str) and SHA.fullmatch(merge_sha), "INVALID_MERGE_SHA")
+    require(branch["commit"].get("sha") == merge_sha, "MAINTENANCE_HEAD_CHANGED")
+    merge = ops.gh("commits/" + merge_sha)
+    app = ops.gh("commits/" + APP_SHA)
+    require(type(merge) is dict and merge.get("sha") == merge_sha
+            and [parent.get("sha") for parent in merge.get("parents", [])]
+            == [BASELINE, APP_SHA]
+            and (merge.get("commit") or {}).get("tree", {}).get("sha") == APP_TREE,
+            "MERGE_ANCESTRY_OR_TREE_CHANGED")
+    require(type(app) is dict and app.get("sha") == APP_SHA
+            and [parent.get("sha") for parent in app.get("parents", [])] == [BASELINE]
+            and (app.get("commit") or {}).get("tree", {}).get("sha") == APP_TREE,
+            "APP_ANCESTRY_OR_TREE_CHANGED")
+    exact_ci()
+    accepted_merge_ci = acceptance_ci(merge_sha)
+    return {"version": 1, "kind": "HOTFIX_0045_SOURCE", "repository": REPO,
+            "app_sha": APP_SHA, "tree": APP_TREE, "baseline_sha": BASELINE, "schema": SCHEMA,
+            "ci_run_id": CI_RUN, "ci_run_number": CI_NUMBER, "acceptance_pr": acceptance_pr,
+            "acceptance_ci_run_id": accepted_merge_ci["id"],
+            "acceptance_ci_run_number": accepted_merge_ci["run_number"],
+            "merge_sha": merge_sha, "maintenance_branch": MAINTENANCE,
+            "control_workflow_sha": control_sha}
+
+
+def current_source(acceptance_pr: int) -> dict[str, Any]:
+    require(os.environ.get("GITHUB_REPOSITORY") == REPO
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+            and os.environ.get("GITHUB_WORKFLOW_REF") ==
+            f"{REPO}/.github/workflows/release-images.yml@refs/heads/main", "UNTRUSTED_CONTEXT")
+    raw_id = os.environ.get("GITHUB_RUN_ID", "")
+    require(raw_id.isdecimal() and not raw_id.startswith("0"), "INVALID_ID")
+    info = trusted_run(int(raw_id), "release-images.yml", completed=False)
+    require(os.environ.get("GITHUB_SHA") == info["head_sha"], "CONTROL_CONTEXT_CHANGED")
+    return source(acceptance_pr, info["head_sha"])
+
+
+def maintenance_policy() -> None:
+    value = ops.gh("branches/" + quote(MAINTENANCE, safe="") + "/protection")
+    require(type(value) is dict, "MAINTENANCE_POLICY_MISSING")
+    for key, enabled in (("enforce_admins", True), ("allow_force_pushes", False),
+                         ("allow_deletions", False), ("required_conversation_resolution", True)):
+        require(type(value.get(key)) is dict and value[key].get("enabled") is enabled,
+                "MAINTENANCE_BYPASS_POLICY")
+    checks = value.get("required_status_checks") or {}
+    require(checks.get("strict") is True and type(checks.get("contexts")) is list
+            and set(checks["contexts"]) == CHECKS, "MAINTENANCE_CHECKS_MISSING")
+    reviews = value.get("required_pull_request_reviews")
+    require(type(reviews) is dict
+            and type(reviews.get("required_approving_review_count")) is int
+            and reviews["required_approving_review_count"] == 0
+            and reviews.get("dismiss_stale_reviews") is True,
+            "MAINTENANCE_PR_POLICY_MISSING")
+    require(reviews.get("bypass_pull_request_allowances") == {"users": [], "teams": [], "apps": []},
+            "MAINTENANCE_PR_BYPASS")
+
+
+def production_policy() -> None:
+    ops.gates()
+    value = ops.gh("environments/production")
+    require(type(value) is dict and value.get("can_admins_bypass") is False
+            and type(value.get("deployment_branch_policy")) is dict
+            and value["deployment_branch_policy"].get("protected_branches") is True
+            and value["deployment_branch_policy"].get("custom_branch_policies") is False,
+            "PRODUCTION_BYPASS_POLICY")
+    rules = value.get("protection_rules")
+    require(type(rules) is list, "PRODUCTION_OWNER_POLICY")
+    reviews = [entry for rule in rules if type(rule) is dict
+               and rule.get("type") == "required_reviewers" for entry in rule.get("reviewers", [])]
+    require(len(reviews) == 1 and reviews[0].get("type") == "User"
+            and (reviews[0].get("reviewer") or {}).get("login") == OWNER
+            and type((reviews[0].get("reviewer") or {}).get("id")) is int
+            and reviews[0]["reviewer"]["id"] == OWNER_ID, "PRODUCTION_OWNER_POLICY")
+
+
+def artifact_metadata(item_id: int, run: dict[str, Any], name: str) -> dict[str, Any]:
+    item = ops.gh(f"actions/artifacts/{positive(item_id)}")
+    require(type(item) is dict, "ARTIFACT_MISMATCH")
+    origin = item.get("workflow_run") or {}
+    require(type(item.get("id")) is int and item["id"] == item_id and item.get("name") == name
+            and origin.get("id") == run["id"] and origin.get("head_sha") == run["head_sha"]
+            and origin.get("head_branch") == "main"
+            and origin.get("repository_id") == origin.get("head_repository_id")
+            == run["repository"]["id"] and type(item.get("size_in_bytes")) is int
+            and 0 < item["size_in_bytes"] <= MAX_BYTES
+            and isinstance(item.get("digest"), str) and DIGEST.fullmatch(item["digest"]),
+            "ARTIFACT_MISMATCH")
+    require(item.get("expired") is False and timestamp(item.get("expires_at")) > datetime.now(UTC)
+            and timestamp(run["run_started_at"]) <= timestamp(item.get("created_at"))
+            <= timestamp(item.get("updated_at")) <= timestamp(run["updated_at"]), "ARTIFACT_EXPIRED")
+    return item
+
+
+def download_archive(item_id: int, destination: Path) -> None:
+    try:
+        with destination.open("xb") as stream:
+            result = subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{item_id}/zip"],
+                                    stdout=stream, stderr=subprocess.PIPE, check=False, timeout=120)
+        require(result.returncode == 0, "ARTIFACT_DOWNLOAD_FAILED")
+    except (OSError, subprocess.SubprocessError):
+        raise ops.ReleaseError("HOTFIX0045_ARTIFACT_DOWNLOAD_FAILED") from None
+
+
+def artifact(run: dict[str, Any], name: str, names: set[str]) -> dict[str, bytes]:
+    matching = [item for item in pages(f"actions/runs/{run['id']}/artifacts", "artifacts")
+                if type(item) is dict and item.get("name") == name]
+    require(len(matching) == 1, "ARTIFACT_AMBIGUOUS_OR_MISSING")
+    metadata = artifact_metadata(matching[0].get("id"), run, name)
+    with tempfile.TemporaryDirectory(prefix="iteam-hotfix0045-artifact-") as temporary:
+        path = Path(temporary) / "artifact.zip"
+        download_archive(metadata["id"], path)
+        require(path.stat().st_size == metadata["size_in_bytes"] <= MAX_BYTES,
+                "ARTIFACT_DIGEST_MISMATCH")
+        data = path.read_bytes()
+    require(sha256(data) == metadata["digest"] and
+            artifact_metadata(metadata["id"], run, name) == metadata, "ARTIFACT_CHANGED")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            require(len(entries) == len(names) and {e.filename for e in entries} == names,
+                    "UNSAFE_ARCHIVE")
+            for entry in entries:
+                require(not entry.is_dir() and not entry.flag_bits & 1
+                        and stat.S_IFMT(entry.external_attr >> 16) in {0, stat.S_IFREG}
+                        and 0 < entry.file_size <= MAX_BYTES, "UNSAFE_ARCHIVE")
+            require(sum(e.file_size for e in entries) <= MAX_BYTES, "UNSAFE_ARCHIVE")
+            return {entry.filename: archive.read(entry) for entry in entries}
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError):
+        raise ops.ReleaseError("HOTFIX0045_UNSAFE_ARCHIVE") from None
+
+
+def prepare(build_run_id: int, acceptance_pr: int, output: Path,
+            cosign: str = "cosign") -> dict[str, Any]:
+    run = trusted_run(build_run_id, "release-images.yml")
+    expected = source(acceptance_pr, run["head_sha"])
+    recorded = parse(artifact(run, SOURCE_ARTIFACT, {"hotfix-source.json"})["hotfix-source.json"])
+    require(same_json(recorded, expected), "SOURCE_ARTIFACT_CHANGED")
+    images = {}
+    for component in ("backend", "frontend"):
+        filename = f"hotfix-release-{component}.json"
+        record = parse(artifact(run, f"hotfix-0045-release-{component}-{APP_SHA}", {filename})[filename])
+        require(type(record) is dict and set(record) == {
+            "source", "component", "image", "platforms", "frontend_api_url", "build_run_id",
+            "build_attempt", "build_workflow_sha"} and same_json(record["source"], expected)
+            and record["component"] == component and record["platforms"] == ["linux/amd64", "linux/arm64"]
+            and record["frontend_api_url"] == ops.API_URL
+            and type(record["build_run_id"]) is int and record["build_run_id"] == build_run_id
+            and type(record["build_attempt"]) is int and record["build_attempt"] == 1
+            and record["build_workflow_sha"] == run["head_sha"], "BUILD_RECORD_CHANGED")
+        images[component] = ops.image_ref(component, record["image"])
+        ops.verify_image(component, images[component], APP_SHA, cosign)
+    ops.require_image_schema(images["backend"], SCHEMA)
+    require(source(acceptance_pr, run["head_sha"]) == expected, "SOURCE_CHANGED_DURING_VERIFY")
+    value = {"version": 1, "release_type": "HOTFIX_0045", "repository": REPO,
+             "release_sha": APP_SHA, "build_run_id": build_run_id, "build_attempt": 1,
+             "build_workflow_sha": run["head_sha"], "alembic_head": SCHEMA,
+             "frontend_api_url": ops.API_URL, "source": expected, "images": images,
+             "policy_gate": "LOCAL_VERIFY_APPROVED_REQUIRED"}
+    save_new(output, value)
+    return value
+
+
+def approval_history(run: dict[str, Any]) -> None:
+    age = (datetime.now(UTC) - timestamp(run["updated_at"])).total_seconds()
+    require(0 <= age <= 3600, "APPROVAL_EXPIRED")
+    history = ops.gh(f"actions/runs/{run['id']}/approvals")
+    require(type(history) is list, "HUMAN_APPROVAL_MISSING")
+    reviews = [item for item in history if type(item) is dict and
+               any(type(env) is dict and env.get("name") == "production"
+                   for env in item.get("environments", []))]
+    require(reviews and all(item.get("state") == "approved"
+                           and (item.get("user") or {}).get("login") == OWNER
+                           and (item.get("user") or {}).get("type") == "User"
+                           and type((item.get("user") or {}).get("id")) is int
+                           and item["user"]["id"] == OWNER_ID
+                           for item in reviews), "HUMAN_APPROVAL_MISSING")
+
+
+def verify_approved(approval_run_id: int, output: Path,
+                    cosign: str = "cosign") -> dict[str, Any]:
+    # Administration reads belong only to local verification, not Actions jobs.
+    production_policy()
+    maintenance_policy()
+    run = trusted_run(approval_run_id, "approve-release.yml")
+    ops.accepted(run["head_sha"])
+    approval_history(run)
+    files = artifact(run, APPROVED_ARTIFACT, {"hotfix-release.json", "hotfix-release.sigstore.json"})
+    receipt = parse(files["hotfix-release.json"])
+    require(type(receipt) is dict and set(receipt) == {
+        "approval_run_id", "approval_attempt", "approval_workflow_sha", "expected_source_release", "release"}
+        and type(receipt["approval_run_id"]) is int and receipt["approval_run_id"] == approval_run_id
+        and type(receipt["approval_attempt"]) is int and receipt["approval_attempt"] == 1
+        and receipt["approval_workflow_sha"] == run["head_sha"]
+        and receipt["expected_source_release"] == BASELINE, "APPROVAL_RECEIPT_CHANGED")
+    with tempfile.TemporaryDirectory(prefix="iteam-hotfix0045-approved-") as temporary:
+        root = Path(temporary)
+        manifest_path = root / "hotfix-release.json"
+        bundle_path = root / "hotfix-release.sigstore.json"
+        manifest_path.write_bytes(files[manifest_path.name])
+        bundle_path.write_bytes(files[bundle_path.name])
+        ops.command([cosign, "verify-blob", "--bundle", str(bundle_path), "--certificate-identity",
+                     f"https://github.com/{REPO}/.github/workflows/approve-release.yml@refs/heads/main",
+                     "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+                     str(manifest_path)])
+        value = receipt["release"]
+        require(type(value) is dict and type(value.get("source")) is dict, "INVALID_MANIFEST")
+        rebuilt = prepare(positive(value.get("build_run_id")),
+                          positive(value["source"].get("acceptance_pr")), root / "rebuilt.json", cosign)
+        require(same_json(value, rebuilt), "APPROVED_MANIFEST_CHANGED")
+    approval_history(run)
+    production_policy()
+    maintenance_policy()
+    result = {"version": 1, "result_type": "VERIFIED_HOTFIX_0045_RELEASE", "app_sha": APP_SHA,
+              "expected_source_release": BASELINE, "schema": SCHEMA,
+              "approval_run_id": approval_run_id, "approval_workflow_sha": run["head_sha"],
+              "release": rebuilt, "approval_receipt_sha256": sha256(files["hotfix-release.json"]),
+              "activation_authorized": False}
+    require(not output.exists() and not output.is_symlink() and output.parent.is_dir(),
+            "OUTPUT_MUST_BE_NEW_DIRECTORY")
+    output.mkdir(mode=0o700)
+    for name, data in files.items():
+        fd = os.open(output / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+    save_new(output / "verified-hotfix-0045-release.json", result)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    gate = commands.add_parser("source")
+    gate.add_argument("--acceptance-pr", type=int, required=True)
+    gate.add_argument("--output", type=Path, required=True)
+    build = commands.add_parser("prepare")
+    build.add_argument("--acceptance-pr", type=int, required=True)
+    build.add_argument("--build-run", type=int, required=True)
+    build.add_argument("--output", type=Path, required=True)
+    build.add_argument("--cosign", default="cosign")
+    approved = commands.add_parser("verify-approved")
+    approved.add_argument("--approval-run", type=int, required=True)
+    approved.add_argument("--output", type=Path, required=True)
+    approved.add_argument("--cosign", default="cosign")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "source":
+            save_new(args.output, current_source(args.acceptance_pr))
+        elif args.action == "prepare":
+            prepare(args.build_run, args.acceptance_pr, args.output, args.cosign)
+        else:
+            verify_approved(args.approval_run, args.output, args.cosign)
+    except Exception as error:
+        code = str(error) if isinstance(error, ops.ReleaseError) else "HOTFIX0045_INVALID_EVIDENCE"
+        print(code if re.fullmatch(r"[A-Z0-9_]+", code) else "HOTFIX0045_INVALID_EVIDENCE")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
