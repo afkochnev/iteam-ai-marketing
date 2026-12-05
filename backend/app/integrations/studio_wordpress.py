@@ -136,6 +136,37 @@ class WordPressStudioClient:
         result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
         self._post(result, article, "draft", id=post_id, media_id=0)
 
+    async def update_draft(
+        self, previous: WordPressArticle, replacement: WordPressArticle, post_id: int
+    ) -> WordPressPost:
+        existing = await self.find_draft_update(previous, replacement, post_id)
+        if existing is not None:
+            return existing
+        result = await self._request(
+            "POST",
+            f"/posts/{post_id}",
+            fields=POST_FIELDS,
+            json={"title": replacement.title, "content": replacement.html},
+        )
+        receipt = self._post(result, replacement, "draft", id=post_id, media_id=0)
+        await self.read_draft(replacement, post_id)
+        return receipt
+
+    async def find_draft_update(
+        self, previous: WordPressArticle, replacement: WordPressArticle, post_id: int
+    ) -> WordPressPost | None:
+        if previous.slug != replacement.slug:
+            raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
+        result = await self._request("GET", f"/posts/{post_id}", fields=POST_FIELDS)
+        try:
+            return self._post(result, replacement, "draft", id=post_id, media_id=0)
+        except WordPressError as error:
+            try:
+                self._post(result, previous, "draft", id=post_id, media_id=0)
+            except WordPressError:
+                raise error from None
+            return None
+
     async def upload_image(self, image: WordPressImage, post_id: int, content: bytes) -> int:
         if len(content) != image.size or sha256(content).hexdigest() != image.sha256:
             raise WordPressError("WORDPRESS_LOCAL_MEDIA_MISMATCH")

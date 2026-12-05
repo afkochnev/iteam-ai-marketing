@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { FriendlyError } from "@/components/friendly-error";
+import { StudioWordPressDraftCta } from "@/components/studio/wordpress-draft-cta";
 import { StudioWordPressRevisions } from "@/components/studio/wordpress-revisions";
 import {
   studioApi,
@@ -71,6 +72,7 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
   const [refreshing, setRefreshing] = useState(false);
   const [schedule, setSchedule] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const [ctaGuard, setCtaGuard] = useState<{ key: string; blocked: boolean }>();
   const scheduleInputId = useId();
   const scheduleHelpId = useId();
   const statusError = loadError ?? actionError;
@@ -79,6 +81,13 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
   const draft = status?.operations.find((operation) => operation.action === "draft");
   const image = status?.operations.find((operation) => operation.action === "image");
   const publication = status?.operations.find((operation) => operation.action === "publish");
+  const ctaGuardKey = `${versionId}:${status?.target_url}:${status?.target_author_id}:${draft?.remote_id}`;
+  const ctaCheckRequired = draft?.status === "succeeded" && !publication;
+  const ctaPublicationBlocked = ctaCheckRequired && (ctaGuard?.key !== ctaGuardKey || ctaGuard.blocked);
+  const receiveCtaGuard = useCallback((blocked: boolean) => {
+    setCtaGuard((current) => current?.key === ctaGuardKey && current.blocked === blocked
+      ? current : { key: ctaGuardKey, blocked });
+  }, [ctaGuardKey]);
   const scheduledFor = publication?.scheduled_for;
   const scheduledAt = scheduledFor ? Date.parse(scheduledFor) : Number.NaN;
   const waitingForSchedule = publication?.status === "queued" && scheduledAt > now;
@@ -131,6 +140,7 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
 
   async function act(action: StudioWordPressAction, reconcile = false, scheduledFor?: string) {
     if (!status?.target_url || !status.target_author_id) return;
+    if (action === "publish" && ctaPublicationBlocked) return;
     setActionError(undefined);
     setBusy(true);
     try {
@@ -217,13 +227,18 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
       )}
       {draft?.status === "succeeded" && !publication && (
         <div className="stack">
-          <button type="button" disabled={commandsDisabled} onClick={() => void act("publish")}>
+          {status.target_author_id && (
+            <StudioWordPressDraftCta key={ctaGuardKey} campaignId={campaignId} versionId={versionId}
+              target={{ target_url: status.target_url, target_author_id: status.target_author_id }}
+              disabled={Boolean(commandsDisabled)} onPublicationBlockedChange={receiveCtaGuard} />
+          )}
+          <button type="button" disabled={commandsDisabled || ctaPublicationBlocked} onClick={() => void act("publish")}>
             {production ? "Подтвердить публикацию на рабочем сайте WordPress" : "Подтвердить публикацию в WordPress"}
           </button>
           <div className="stack">
             <label htmlFor={scheduleInputId}>Дата и время публикации</label>
             <input id={scheduleInputId} type="datetime-local" value={schedule}
-              disabled={commandsDisabled} aria-invalid={scheduleInvalid}
+              disabled={commandsDisabled || ctaPublicationBlocked} aria-invalid={scheduleInvalid}
               aria-describedby={scheduleHelpId}
               onChange={(event) => {
                 setSchedule(event.currentTarget.value);
@@ -234,7 +249,7 @@ export function StudioWordPress({ campaignId, versionId, versionNumber, disabled
               {chosenSchedule && <> Выбранное время {SCHEDULE_FORMAT.format(chosenSchedule)}.</>}
               {scheduleInvalid && " Укажите допустимые дату и время в будущем."}
             </p>
-            <button type="button" disabled={commandsDisabled || !chosenSchedule || scheduleInvalid}
+            <button type="button" disabled={commandsDisabled || ctaPublicationBlocked || !chosenSchedule || scheduleInvalid}
               onClick={() => {
                 const currentTime = Date.now();
                 setNow(currentTime);

@@ -15,6 +15,11 @@ from app.services.studio_wordpress import (
     WordPressDeliveryView,
     WordPressPublicationConfirmation,
 )
+from app.services.studio_wordpress_draft_cta import (
+    StudioWordPressDraftCtaService,
+    WordPressDraftCtaConfirmation,
+    WordPressDraftCtaView,
+)
 from app.services.studio_wordpress_revisions import (
     StudioWordPressRevisionService,
     WordPressRevisionConfirmation,
@@ -25,6 +30,51 @@ router = APIRouter(
     prefix="/campaigns/{campaign_id}/studio/versions/{version_id}/wordpress",
     tags=["studio-wordpress"],
 )
+
+
+@router.get("/draft-cta", response_model=WordPressDraftCtaView)
+async def wordpress_draft_cta_status(
+    campaign_id: UUID,
+    version_id: UUID,
+    user: CurrentSnapshotUser,
+    session: ReadSnapshotSession,
+    response: Response,
+) -> WordPressDraftCtaView:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await StudioWordPressDraftCtaService(session).cta_status(
+        user.id, campaign_id, version_id
+    )
+
+
+@router.post("/draft-cta", response_model=WordPressDraftCtaView)
+async def request_wordpress_draft_cta(
+    campaign_id: UUID,
+    version_id: UUID,
+    confirmation: WordPressDraftCtaConfirmation,
+    user: CurrentUser,
+    session: SessionDependency,
+) -> WordPressDraftCtaView:
+    result = await StudioWordPressDraftCtaService(session).request(
+        user.id, campaign_id, version_id, confirmation
+    )
+    await session.commit()
+    return result
+
+
+@router.post("/draft-cta/{command_id}/reconcile", response_model=WordPressDraftCtaView)
+async def reconcile_wordpress_draft_cta(
+    campaign_id: UUID,
+    version_id: UUID,
+    command_id: UUID,
+    confirmation: WordPressConfirmation,
+    user: CurrentUser,
+    session: SessionDependency,
+) -> WordPressDraftCtaView:
+    result = await StudioWordPressDraftCtaService(session).reconcile(
+        user.id, campaign_id, version_id, command_id, confirmation
+    )
+    await session.commit()
+    return result
 
 
 @router.get("", response_model=WordPressDeliveryView)

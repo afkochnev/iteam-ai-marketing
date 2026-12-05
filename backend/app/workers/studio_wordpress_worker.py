@@ -42,6 +42,7 @@ from app.services.studio_website_package import (  # noqa: E402
     website_image_bytes,
 )
 from app.services.studio_wordpress import configured_wordpress_target  # noqa: E402
+from app.services.studio_wordpress_cta_state import cta_format_applied  # noqa: E402
 from app.workers.studio_wordpress_execution import (  # noqa: E402
     LEASE_DURATION,
     OPERATION_TIMEOUT,
@@ -160,7 +161,7 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
     if version.illustration_version_id != delivery.illustration_version_id:
         raise WordPressError("WORDPRESS_APPROVED_VERSION_MISMATCH")
     slug = f"iteam-{delivery.id.hex}"
-    payload = render_article(slug, article)
+    payload = render_article(slug, article, link_cta=await cta_format_applied(session, delivery))
     action = WordPressAction(operation.action)
     if action == WordPressAction.DRAFT:
         return Work(action, payload, None, None, None, 0)
