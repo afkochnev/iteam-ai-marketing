@@ -16,6 +16,9 @@ const api = vi.hoisted(() => ({
   wordpressStatus: vi.fn(),
   wordpressCommand: vi.fn(),
   wordpressRevisions: vi.fn(),
+  wordpressDraftCtaStatus: vi.fn(),
+  confirmWordPressDraftCta: vi.fn(),
+  reconcileWordPressDraftCta: vi.fn(),
   confirmWordPressRevision: vi.fn(),
   reconcileWordPressRevision: vi.fn(),
   websiteStatus: vi.fn(),
@@ -142,6 +145,9 @@ describe("campaign content studio", () => {
     api.wordpressRevisions.mockImplementation(async (_campaign: string, versionId: string) => ({
       current_revision_id: null, current_version_id: versionId, versions: [], revisions: [],
     }));
+    api.wordpressDraftCtaStatus.mockResolvedValue({
+      eligible: false, current_revision_id: null, draft_post_id: null, snapshot_hash: "c".repeat(64), revisions: [],
+    });
   });
 
   afterEach(() => {
@@ -201,7 +207,9 @@ describe("campaign content studio", () => {
     expect(wordpress.queryByRole("button", { name: "Подтвердить публикацию в WordPress" })).toBeNull();
     fireEvent.click(reconcile);
     expect(await wordpress.findByRole("link", { name: previewLabel })).toHaveAttribute("href", previewUrl);
-    fireEvent.click(await wordpress.findByRole("button", { name: "Подтвердить публикацию в WordPress" }));
+    const publish = await wordpress.findByRole("button", { name: "Подтвердить публикацию в WordPress" });
+    await waitFor(() => expect(publish).toBeEnabled());
+    fireEvent.click(publish);
     expect(await wordpress.findByText("Публикация ожидает подтверждения иллюстрации")).toBeInTheDocument();
     expect(wordpress.queryByRole("link", { name: previewLabel })).not.toBeInTheDocument();
     expect(api.wordpressCommand.mock.calls).toEqual([
@@ -232,7 +240,9 @@ describe("campaign content studio", () => {
     expect(screen.queryByRole("region", { name: "Тестовый WordPress" })).not.toBeInTheDocument();
     expect(api.wordpressCommand).not.toHaveBeenCalled();
 
-    fireEvent.click(wordpress.getByRole("button", { name: "Подтвердить публикацию на рабочем сайте WordPress" }));
+    const publish = wordpress.getByRole("button", { name: "Подтвердить публикацию на рабочем сайте WordPress" });
+    await waitFor(() => expect(publish).toBeEnabled());
+    fireEvent.click(publish);
     expect(await wordpress.findByText("Публикация — В очереди")).toBeInTheDocument();
     expect(api.wordpressCommand).toHaveBeenCalledExactlyOnceWith(campaignId, approved.id, "publish", target, false);
   });
@@ -259,6 +269,7 @@ describe("campaign content studio", () => {
     const schedule = wordpress.getByLabelText("Дата и время публикации");
     const submit = wordpress.getByRole("button", { name: "Запланировать публикацию в WordPress" });
     expect(submit).toBeDisabled();
+    await waitFor(() => expect(schedule).toBeEnabled());
 
     vi.useFakeTimers();
     try {
@@ -371,6 +382,7 @@ describe("campaign content studio", () => {
     fireEvent.click(await library().findByRole("button", { name: approved.payload.title }));
     const wordpress = within(await screen.findByRole("region", { name: "Тестовый WordPress" }));
     const publish = wordpress.getByRole("button", { name: "Подтвердить публикацию в WordPress" });
+    await waitFor(() => expect(publish).toBeEnabled());
     fireEvent.click(publish);
     await wordpress.findByText("Не удалось получить ответ на команду WordPress.");
     const refresh = wordpress.getByRole("button", { name: "Обновить статус WordPress" });

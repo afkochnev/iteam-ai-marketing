@@ -158,6 +158,21 @@ export interface StudioWordPressRevisionsState {
   }[];
 }
 
+export interface StudioWordPressDraftCtaConfirmation extends StudioWordPressTarget {
+  command_id: string;
+  expected_revision_id: string | null;
+  expected_post_id: number;
+  expected_snapshot_hash: string;
+}
+
+export interface StudioWordPressDraftCtaState {
+  eligible: boolean;
+  current_revision_id: string | null;
+  draft_post_id: number | null;
+  snapshot_hash: string;
+  revisions: StudioWordPressRevisionsState["revisions"];
+}
+
 export interface StudioWordPressStatus {
   target_mode?: "staging" | "production" | null;
   target_url: string | null;
@@ -255,6 +270,16 @@ export const studioApi = {
   },
   wordpressRevisions(campaignId: string, versionId: string, signal: AbortSignal) {
     return request<StudioWordPressRevisionsState>(`${wordpressPath(campaignId, versionId)}/revisions`, { signal });
+  },
+  wordpressDraftCtaStatus(campaignId: string, versionId: string, signal: AbortSignal) {
+    return request<StudioWordPressDraftCtaState>(`${wordpressPath(campaignId, versionId)}/draft-cta`, { signal });
+  },
+  confirmWordPressDraftCta(campaignId: string, versionId: string, confirmation: StudioWordPressDraftCtaConfirmation) {
+    return request<StudioWordPressDraftCtaState>(`${wordpressPath(campaignId, versionId)}/draft-cta`, jsonPost(confirmation));
+  },
+  reconcileWordPressDraftCta(campaignId: string, versionId: string, commandId: string, target: StudioWordPressTarget) {
+    const path = `${wordpressPath(campaignId, versionId)}/draft-cta/${encodeURIComponent(commandId)}/reconcile`;
+    return request<StudioWordPressDraftCtaState>(path, jsonPost(target));
   },
   confirmWordPressRevision(campaignId: string, versionId: string, confirmation: StudioWordPressRevisionConfirmation) {
     const path = `${wordpressPath(campaignId, versionId)}/revisions`;

@@ -31,6 +31,8 @@ from app.services.studio_website_package import (
     read_website_illustration,
     website_image_bytes,
 )
+from app.services.studio_wordpress_cta_state import cta_format_applied, is_cta_revision
+from app.workers.studio_wordpress_draft_cta import DraftCtaWork, load_draft_cta_work
 from app.workers.studio_wordpress_execution import (
     LEASE_DURATION,
     OPERATION_TIMEOUT,
@@ -122,7 +124,9 @@ def _image_payload(visual: WebsiteIllustration | None, slug: str | None) -> Word
     return WordPressImage(slug, media.sha256, media.size_bytes, visual.details.alt_text)
 
 
-async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarget) -> RevisionWork:
+async def _load_work(
+    session: AsyncSession, claim: Claim, target: WordPressTarget
+) -> RevisionWork | DraftCtaWork:
     revision = await session.get(StudioWordPressRevision, claim.operation_id)
     if revision is None or revision.lease_id != claim.lease_id:
         raise WordPressError("WORDPRESS_CLAIM_LOST")
@@ -132,6 +136,8 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
         target.author_id,
     ):
         raise WordPressError("WORDPRESS_TARGET_CHANGED")
+    if is_cta_revision(revision, delivery):
+        return await load_draft_cta_work(session, claim, revision, delivery)
     user = revision.reconcile_requested_by if claim.reconciliation else revision.requested_by
     if user is None:
         raise WordPressError("WORDPRESS_APPROVAL_NOT_FOUND")
@@ -213,10 +219,11 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
     )
     previous_image = _image_payload(previous_visual, previous_media_slug)
     replacement_image = _image_payload(replacement_visual, media_slug)
+    link_cta = await cta_format_applied(session, delivery)
     return RevisionWork(
         revision.phase,
-        render_article(slug, previous_article),
-        render_article(slug, replacement_article),
+        render_article(slug, previous_article, link_cta=link_cta),
+        render_article(slug, replacement_article, link_cta=link_cta),
         published.remote_id,
         published.remote_url,
         previous_image,
@@ -228,9 +235,13 @@ async def _load_work(session: AsyncSession, claim: Claim, target: WordPressTarge
 
 
 async def _execute(
-    adapter: WordPressStudioClient, work: RevisionWork, *, reconciliation: bool
+    adapter: WordPressStudioClient, work: RevisionWork | DraftCtaWork, *, reconciliation: bool
 ) -> WordPressPost | None:
     await adapter.verify_actor()
+    if isinstance(work, DraftCtaWork):
+        if reconciliation:
+            return await adapter.find_draft_update(work.previous, work.replacement, work.post_id)
+        return await adapter.update_draft(work.previous, work.replacement, work.post_id)
     if work.phase == "image":
         if work.replacement_image is None or work.local_media is None:
             raise WordPressError("WORDPRESS_MEDIA_REQUIRED")

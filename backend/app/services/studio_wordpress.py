@@ -146,6 +146,24 @@ class StudioWordPressService:
                     409,
                 )
             return await self._view(target, delivery)
+        # A CTA formatting change is a separate approved operation, never implicit
+        # in a publication command. Both requests hold the delivery lock.
+        from app.services.studio_wordpress_cta_state import cta_format_applied
+        from app.workers.studio_wordpress_execution import has_approved_cta
+
+        _, article = await read_approved_website_article(
+            self.studio, user_id, campaign_id, version_id
+        )
+        if (
+            delivery.illustration_version_id is None
+            and has_approved_cta(article)
+            and not await cta_format_applied(self.session, delivery)
+        ):
+            raise AppError(
+                "WORDPRESS_DRAFT_CTA_REQUIRED",
+                "Сначала исправьте CTA в существующем черновике и проверьте результат.",
+                409,
+            )
         if scheduled_for is not None and scheduled_for <= datetime.now(UTC):
             raise AppError(
                 "WORDPRESS_SCHEDULE_IN_PAST",
