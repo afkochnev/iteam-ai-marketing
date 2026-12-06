@@ -1,0 +1,336 @@
+{
+  "inventory": {
+    "applications": {
+      "iteam_windows_ai/ai_control_worker": {
+        "id": "d074dae7b26686be5ffc2ade96be458d1abc6d407e5ebb94144f204cba9a615f",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_ai",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "ai_control_worker",
+        "started_at": "2026-12-06T09:16:31.188740744Z"
+      },
+      "iteam_windows_ai/ai_scheduler": {
+        "id": "722d13981ec15d5e239ee8c5daefd291bb826297ac3ad8a89c7df9cfb25bc02e",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_ai",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "ai_scheduler",
+        "started_at": "2026-12-06T09:16:31.174417325Z"
+      },
+      "iteam_windows_ai/ai_worker": {
+        "id": "2d31781a10e50198717be386c8d3b9e85c58b425afddacd32f313c682a9ea242",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_ai_outbound",
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_ai",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "ai_worker",
+        "started_at": "2026-12-06T09:16:31.155639373Z"
+      },
+      "iteam_windows_metrics/marketing_experiments_worker": {
+        "id": "94d71ed340b0a2da494cfc8c2fa8c865aaed030fee870d835ee007c64f159353",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_metrics",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "marketing_experiments_worker",
+        "started_at": "2026-12-06T09:16:31.162324392Z"
+      },
+      "iteam_windows_metrics/metrics_worker": {
+        "id": "f45eaf381a4b763a916d16bc92a6b71ffffde2cdd4db13b98209b34d91458b3f",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_metrics_outbound",
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_metrics",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "metrics_worker",
+        "started_at": "2026-12-06T09:16:31.150247039Z"
+      },
+      "iteam_windows_publishing/publication_control_worker": {
+        "id": "b6492c06446f926730114571370c2b1c0c6e644bebaf4a0cbbf07f80200c7b90",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_publishing",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "publication_control_worker",
+        "started_at": "2026-12-06T09:16:31.185395921Z"
+      },
+      "iteam_windows_publishing/publication_scheduler": {
+        "id": "39f30b846e06018b99eaf158e531e2bac2363b924bfa0ac0cd52981b8c094ed4",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_publishing",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "publication_scheduler",
+        "started_at": "2026-12-06T09:16:31.12735191Z"
+      },
+      "iteam_windows_publishing/publication_worker": {
+        "id": "9b338a9fa7ea8fa0ffb465ea60c889c1fb29d3881b7840b917b74d2b3791e4cd",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [
+          {
+            "Destination": "/run/iteam-secrets/vk",
+            "Driver": "local",
+            "Mode": "rw",
+            "Name": "iteam_windows_transfer_vk_publishing_credentials",
+            "Propagation": "",
+            "RW": true,
+            "Source": "/var/lib/docker/volumes/iteam_windows_transfer_vk_publishing_credentials/_data",
+            "Type": "volume"
+          }
+        ],
+        "networks": [
+          "iteam_windows_publishing_outbound",
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_publishing",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "publication_worker",
+        "started_at": "2026-12-06T09:16:31.154174625Z"
+      },
+      "iteam_windows_transfer/backend": {
+        "id": "33ac388c02131bb6ee1235cce1c87c958e8f39d7e4d65ea35cb1252847adffae",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [
+          {
+            "Destination": "/var/lib/iteam/creative-media",
+            "Driver": "local",
+            "Mode": "rw",
+            "Name": "iteam_windows_creative_media",
+            "Propagation": "",
+            "RW": true,
+            "Source": "/var/lib/docker/volumes/iteam_windows_creative_media/_data",
+            "Type": "volume"
+          }
+        ],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_transfer",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "no"
+        },
+        "running": true,
+        "service": "backend",
+        "started_at": "2026-12-06T09:17:03.122809414Z"
+      },
+      "iteam_windows_transfer/frontend": {
+        "id": "47ecf9664fda48aebe0855aaf62cbe46aa9f3f59aa8b3ec42173584b4db7e46e",
+        "image": "sha256:d547a6f6f16a46f14b9ff5f3442c9a89609389ae1348e1913a48b80a83a32d07",
+        "mounts": [],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_transfer",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "no"
+        },
+        "running": true,
+        "service": "frontend",
+        "started_at": "2026-12-06T09:17:42.963749122Z"
+      },
+      "iteam_windows_user_posts/user_post_worker": {
+        "id": "651828b36c483dcb94dc227017e6becfc3fac036aad581eb53f3647266a3ec47",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [
+          {
+            "Destination": "/etc/iteam/user-post-runtime.json",
+            "Mode": "ro",
+            "Propagation": "rprivate",
+            "RW": false,
+            "Source": "C:/Users/Aleksandr/AppData/Local/iTeamTransfer/project/windows/user-post-runtime.json",
+            "Type": "bind"
+          },
+          {
+            "Destination": "/opt/iteam/user_post_worker.py",
+            "Mode": "ro",
+            "Propagation": "rprivate",
+            "RW": false,
+            "Source": "C:/Users/Aleksandr/AppData/Local/iTeamTransfer/project/tools/user_post_worker.py",
+            "Type": "bind"
+          }
+        ],
+        "networks": [
+          "iteam_windows_transfer_default",
+          "iteam_windows_user_posts_outbound"
+        ],
+        "project": "iteam_windows_user_posts",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "user_post_worker",
+        "started_at": "2026-12-06T09:16:31.181422956Z"
+      },
+      "iteam_windows_wordpress/studio_wordpress_worker": {
+        "id": "3a8f6a4eb9422adb259a3cb92b6d0d7929e6d005df9ee3a70f687bba3db8a7b5",
+        "image": "sha256:f1b4973dc5e3be911725b6e189d375e8beab0818361ec4f8994947a345158840",
+        "mounts": [
+          {
+            "Destination": "/run/secrets/studio_wordpress_credentials",
+            "Mode": "",
+            "Propagation": "rprivate",
+            "RW": false,
+            "Source": "C:/Users/Aleksandr/AppData/Local/iTeamTransfer/project/private/studio-wordpress-production.json",
+            "Type": "bind"
+          },
+          {
+            "Destination": "/var/lib/iteam/creative-media",
+            "Driver": "local",
+            "Mode": "ro",
+            "Name": "iteam_windows_creative_media",
+            "Propagation": "",
+            "RW": false,
+            "Source": "/var/lib/docker/volumes/iteam_windows_creative_media/_data",
+            "Type": "volume"
+          }
+        ],
+        "networks": [
+          "iteam_windows_transfer_default",
+          "iteam_windows_wordpress_outbound"
+        ],
+        "project": "iteam_windows_wordpress",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "no"
+        },
+        "running": true,
+        "service": "studio_wordpress_worker",
+        "started_at": "2026-12-06T09:24:14.044727039Z"
+      }
+    },
+    "core_network": {
+      "Driver": "bridge",
+      "Id": "fe9fa655bd0ce9dce4ed89730d47123f275dc439292f831fc96797019374f712",
+      "Internal": true,
+      "Labels": {
+        "com.docker.compose.config-hash": "f6c66e64aa501efcb41a8e69b81d2043ebb51e4ffde30b30ef9f98947deb47eb",
+        "com.docker.compose.network": "default",
+        "com.docker.compose.project": "iteam_windows_transfer",
+        "com.docker.compose.version": "5.7.0"
+      },
+      "Name": "iteam_windows_transfer_default",
+      "Options": {
+        "com.docker.network.enable_ipv4": "true",
+        "com.docker.network.enable_ipv6": "false"
+      }
+    },
+    "datastores": {
+      "postgres": {
+        "id": "42e591b1c936e7599176ca56694213c2d8f48828d14e496f651b03dd367cb235",
+        "image": "sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32",
+        "mounts": [
+          {
+            "Destination": "/var/lib/postgresql/data",
+            "Driver": "local",
+            "Mode": "rw",
+            "Name": "iteam_windows_transfer_windows_postgres",
+            "Propagation": "",
+            "RW": true,
+            "Source": "/var/lib/docker/volumes/iteam_windows_transfer_windows_postgres/_data",
+            "Type": "volume"
+          }
+        ],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_transfer",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "postgres",
+        "started_at": "2026-12-06T09:16:31.187156928Z"
+      },
+      "redis": {
+        "id": "c7b08e9344f1698c77a4dce04f8b0c881440d9c59a52004e77c38e029b23d0ca",
+        "image": "sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3",
+        "mounts": [
+          {
+            "Destination": "/data",
+            "Driver": "local",
+            "Mode": "rw",
+            "Name": "iteam_windows_transfer_windows_redis",
+            "Propagation": "",
+            "RW": true,
+            "Source": "/var/lib/docker/volumes/iteam_windows_transfer_windows_redis/_data",
+            "Type": "volume"
+          }
+        ],
+        "networks": [
+          "iteam_windows_transfer_default"
+        ],
+        "project": "iteam_windows_transfer",
+        "restart_policy": {
+          "MaximumRetryCount": 0,
+          "Name": "unless-stopped"
+        },
+        "running": true,
+        "service": "redis",
+        "started_at": "2026-12-06T09:16:31.118154894Z"
+      }
+    }
+  },
+  "schema": "20261203_0045",
+  "source_release_sha": "b17f629fcb3d354b2c41ef137db4a434ddfec90f",
+  "version": 1
+}
