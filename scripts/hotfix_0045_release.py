@@ -19,19 +19,18 @@ from typing import Any
 from urllib.parse import quote
 
 import release_ops as ops
+from hotfix_0045_profiles import (
+    BASELINE, CHECKS, LEGACY_PROFILE, MAINTENANCE, PROFILES, REPO, SCHEMA, get_profile,
+)
 
-REPO = "afkochnev/iteam-ai-marketing"
 OWNER = "afkochnev"
 OWNER_ID = 186186368
-APP_SHA = "e8b5517ec75cfa059f638f3ee2dadaed361d16c4"
-APP_TREE = "030b8d5f3f244cf88b05b1478e7d60db85419225"
-BASELINE = "b17f629fcb3d354b2c41ef137db4a434ddfec90f"
-SCHEMA = "20261203_0045"
-MAINTENANCE = "release/0045"
-CI_RUN = 47565120289
-CI_NUMBER = 893
-CI_BRANCH = "codex/hotfix-0045-cta-17553-e8b5517"
-CHECKS = {"backend", "frontend", "runtime-admission", "migration-activation", "release-tools"}
+# Historical public constants/defaults remain the exact V1 profile.
+APP_SHA = PROFILES[LEGACY_PROFILE].app_sha
+APP_TREE = PROFILES[LEGACY_PROFILE].app_tree
+CI_RUN = PROFILES[LEGACY_PROFILE].ci_run
+CI_NUMBER = PROFILES[LEGACY_PROFILE].ci_number
+CI_BRANCH = PROFILES[LEGACY_PROFILE].ci_branch
 SOURCE_ARTIFACT = "hotfix-0045-source-" + APP_SHA
 APPROVED_ARTIFACT = "approved-hotfix-0045-release"
 MAX_BYTES = 4 * 1024 * 1024
@@ -170,12 +169,13 @@ def check_ci(info: dict[str, Any], sha: str, branch: str) -> None:
                 and matching[0].get("head_sha") == sha, "CI_CHECKS_NOT_GREEN")
 
 
-def exact_ci() -> None:
-    info = ops.gh(f"actions/runs/{CI_RUN}")
-    require(type(info) is dict and type(info.get("id")) is int and info["id"] == CI_RUN
-            and type(info.get("run_number")) is int and info["run_number"] == CI_NUMBER,
+def exact_ci(profile: str = LEGACY_PROFILE) -> None:
+    pinned = get_profile(profile)
+    info = ops.gh(f"actions/runs/{pinned.ci_run}")
+    require(type(info) is dict and type(info.get("id")) is int and info["id"] == pinned.ci_run
+            and type(info.get("run_number")) is int and info["run_number"] == pinned.ci_number,
             "EXACT_CI_REQUIRED")
-    check_ci(info, APP_SHA, CI_BRANCH)
+    check_ci(info, pinned.app_sha, pinned.ci_branch)
 
 
 def acceptance_ci(merge_sha: str) -> dict[str, Any]:
@@ -191,10 +191,12 @@ def acceptance_ci(merge_sha: str) -> dict[str, Any]:
     return run
 
 
-def source(acceptance_pr: int, control_sha: str) -> dict[str, Any]:
+def source(acceptance_pr: int, control_sha: str, *,
+           profile: str = LEGACY_PROFILE) -> dict[str, Any]:
+    pinned = get_profile(profile)
     positive(acceptance_pr)
     require(isinstance(control_sha, str) and SHA.fullmatch(control_sha)
-            and control_sha not in {APP_SHA, BASELINE}, "INVALID_CONTROL_SHA")
+            and control_sha not in {pinned.app_sha, pinned.app_parent, pinned.acceptance_base, BASELINE}, "INVALID_CONTROL_SHA")
     ops.accepted(control_sha)
     protected_branch("main")
     branch = protected_branch(MAINTENANCE)
@@ -209,7 +211,7 @@ def source(acceptance_pr: int, control_sha: str) -> dict[str, Any]:
                 and repo["id"] > 0, "ACCEPTANCE_PR_FOREIGN_REPOSITORY")
     require(pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"],
             "ACCEPTANCE_PR_FOREIGN_REPOSITORY")
-    require(pr["head"].get("sha") == APP_SHA and pr["base"].get("ref") == MAINTENANCE,
+    require(pr["head"].get("sha") == pinned.app_sha and pr["base"].get("ref") == MAINTENANCE,
             "ACCEPTANCE_PR_WRONG_SOURCE")
     owner = pr.get("merged_by") or {}
     require(owner.get("login") == OWNER and owner.get("type") == "User"
@@ -219,28 +221,31 @@ def source(acceptance_pr: int, control_sha: str) -> dict[str, Any]:
     require(isinstance(merge_sha, str) and SHA.fullmatch(merge_sha), "INVALID_MERGE_SHA")
     require(branch["commit"].get("sha") == merge_sha, "MAINTENANCE_HEAD_CHANGED")
     merge = ops.gh("commits/" + merge_sha)
-    app = ops.gh("commits/" + APP_SHA)
+    app = ops.gh("commits/" + pinned.app_sha)
     require(type(merge) is dict and merge.get("sha") == merge_sha
             and [parent.get("sha") for parent in merge.get("parents", [])]
-            == [BASELINE, APP_SHA]
-            and (merge.get("commit") or {}).get("tree", {}).get("sha") == APP_TREE,
+            == [pinned.acceptance_base, pinned.app_sha]
+            and (merge.get("commit") or {}).get("tree", {}).get("sha") == pinned.app_tree,
             "MERGE_ANCESTRY_OR_TREE_CHANGED")
-    require(type(app) is dict and app.get("sha") == APP_SHA
-            and [parent.get("sha") for parent in app.get("parents", [])] == [BASELINE]
-            and (app.get("commit") or {}).get("tree", {}).get("sha") == APP_TREE,
+    require(type(app) is dict and app.get("sha") == pinned.app_sha
+            and [parent.get("sha") for parent in app.get("parents", [])] == [pinned.app_parent]
+            and (app.get("commit") or {}).get("tree", {}).get("sha") == pinned.app_tree,
             "APP_ANCESTRY_OR_TREE_CHANGED")
-    exact_ci()
+    exact_ci(profile)
     accepted_merge_ci = acceptance_ci(merge_sha)
-    return {"version": 1, "kind": "HOTFIX_0045_SOURCE", "repository": REPO,
-            "app_sha": APP_SHA, "tree": APP_TREE, "baseline_sha": BASELINE, "schema": SCHEMA,
-            "ci_run_id": CI_RUN, "ci_run_number": CI_NUMBER, "acceptance_pr": acceptance_pr,
+    lineage = ({"app_parent_sha": pinned.app_parent,
+                "acceptance_base_sha": pinned.acceptance_base} if pinned.version == 2 else {})
+    return {"version": pinned.version, **pinned.identity, **lineage,
+            "kind": "HOTFIX_0045_SOURCE", "repository": REPO,
+            "app_sha": pinned.app_sha, "tree": pinned.app_tree, "baseline_sha": BASELINE, "schema": SCHEMA,
+            "ci_run_id": pinned.ci_run, "ci_run_number": pinned.ci_number, "acceptance_pr": acceptance_pr,
             "acceptance_ci_run_id": accepted_merge_ci["id"],
             "acceptance_ci_run_number": accepted_merge_ci["run_number"],
             "merge_sha": merge_sha, "maintenance_branch": MAINTENANCE,
             "control_workflow_sha": control_sha}
 
 
-def current_source(acceptance_pr: int) -> dict[str, Any]:
+def current_source(acceptance_pr: int, *, profile: str = LEGACY_PROFILE) -> dict[str, Any]:
     require(os.environ.get("GITHUB_REPOSITORY") == REPO
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
@@ -251,7 +256,7 @@ def current_source(acceptance_pr: int) -> dict[str, Any]:
     require(raw_id.isdecimal() and not raw_id.startswith("0"), "INVALID_ID")
     info = trusted_run(int(raw_id), "release-images.yml", completed=False)
     require(os.environ.get("GITHUB_SHA") == info["head_sha"], "CONTROL_CONTEXT_CHANGED")
-    return source(acceptance_pr, info["head_sha"])
+    return source(acceptance_pr, info["head_sha"], profile=profile)
 
 
 def maintenance_policy() -> None:
@@ -348,16 +353,65 @@ def artifact(run: dict[str, Any], name: str, names: set[str]) -> dict[str, bytes
         raise ops.ReleaseError("HOTFIX0045_UNSAFE_ARCHIVE") from None
 
 
+def validate_profile_binding(value: Any, profile: str = LEGACY_PROFILE) -> None:
+    """Bind review/signing bytes to an allowlisted profile; no external I/O.
+
+    This is additional to prepare/verify_approved, never a substitute for their
+    live CI, artifacts, signatures, policy and owner-approval verification.
+    """
+    pinned = get_profile(profile)
+    require(type(value) is dict and type(value.get("source")) is dict,
+            "PROFILE_BINDING_MISMATCH")
+    source_value = value["source"]
+    require(set(value) == {"version", "release_type", "repository", "release_sha", "build_run_id",
+            "build_attempt", "build_workflow_sha", "alembic_head", "frontend_api_url", "source",
+            "images", "policy_gate"} | set(pinned.identity), "PROFILE_BINDING_MISMATCH")
+    lineage_fields = {"app_parent_sha", "acceptance_base_sha"} if pinned.version == 2 else set()
+    require(set(source_value) == {"version", "kind", "repository", "app_sha", "tree", "baseline_sha",
+            "schema", "ci_run_id", "ci_run_number", "acceptance_pr", "acceptance_ci_run_id",
+            "acceptance_ci_run_number", "merge_sha", "maintenance_branch", "control_workflow_sha"}
+            | set(pinned.identity) | lineage_fields, "PROFILE_BINDING_MISMATCH")
+    for record in (value, source_value):
+        require(type(record.get("version")) is int and record["version"] == pinned.version,
+                "PROFILE_BINDING_MISMATCH")
+        require({key: record[key] for key in ("profile", "profile_sha256") if key in record}
+                == pinned.identity, "PROFILE_BINDING_MISMATCH")
+    require(value.get("release_type") == "HOTFIX_0045" and value.get("repository") == REPO
+            and value.get("release_sha") == pinned.app_sha and value.get("alembic_head") == SCHEMA
+            and value.get("frontend_api_url") == ops.API_URL
+            and type(value.get("build_attempt")) is int and value["build_attempt"] == 1
+            and value.get("policy_gate") == "LOCAL_VERIFY_APPROVED_REQUIRED",
+            "PROFILE_BINDING_MISMATCH")
+    require(source_value.get("kind") == "HOTFIX_0045_SOURCE"
+            and source_value.get("repository") == REPO
+            and source_value.get("app_sha") == pinned.app_sha
+            and source_value.get("tree") == pinned.app_tree
+            and source_value.get("baseline_sha") == BASELINE and source_value.get("schema") == SCHEMA
+            and type(source_value.get("ci_run_id")) is int
+            and source_value["ci_run_id"] == pinned.ci_run
+            and type(source_value.get("ci_run_number")) is int
+            and source_value["ci_run_number"] == pinned.ci_number
+            and isinstance(value.get("build_workflow_sha"), str)
+            and SHA.fullmatch(value["build_workflow_sha"])
+            and source_value.get("control_workflow_sha") == value["build_workflow_sha"],
+            "PROFILE_BINDING_MISMATCH")
+    if pinned.version == 2:
+        require(source_value.get("app_parent_sha") == pinned.app_parent
+                and source_value.get("acceptance_base_sha") == pinned.acceptance_base,
+                "PROFILE_BINDING_MISMATCH")
+
+
 def prepare(build_run_id: int, acceptance_pr: int, output: Path,
-            cosign: str = "cosign") -> dict[str, Any]:
+            cosign: str = "cosign", *, profile: str = LEGACY_PROFILE) -> dict[str, Any]:
+    pinned = get_profile(profile)
     run = trusted_run(build_run_id, "release-images.yml")
-    expected = source(acceptance_pr, run["head_sha"])
-    recorded = parse(artifact(run, SOURCE_ARTIFACT, {"hotfix-source.json"})["hotfix-source.json"])
+    expected = source(acceptance_pr, run["head_sha"], profile=profile)
+    recorded = parse(artifact(run, "hotfix-0045-source-" + pinned.app_sha, {"hotfix-source.json"})["hotfix-source.json"])
     require(same_json(recorded, expected), "SOURCE_ARTIFACT_CHANGED")
     images = {}
     for component in ("backend", "frontend"):
         filename = f"hotfix-release-{component}.json"
-        record = parse(artifact(run, f"hotfix-0045-release-{component}-{APP_SHA}", {filename})[filename])
+        record = parse(artifact(run, f"hotfix-0045-release-{component}-{pinned.app_sha}", {filename})[filename])
         require(type(record) is dict and set(record) == {
             "source", "component", "image", "platforms", "frontend_api_url", "build_run_id",
             "build_attempt", "build_workflow_sha"} and same_json(record["source"], expected)
@@ -367,14 +421,16 @@ def prepare(build_run_id: int, acceptance_pr: int, output: Path,
             and type(record["build_attempt"]) is int and record["build_attempt"] == 1
             and record["build_workflow_sha"] == run["head_sha"], "BUILD_RECORD_CHANGED")
         images[component] = ops.image_ref(component, record["image"])
-        ops.verify_image(component, images[component], APP_SHA, cosign)
+        ops.verify_image(component, images[component], pinned.app_sha, cosign)
     ops.require_image_schema(images["backend"], SCHEMA)
-    require(source(acceptance_pr, run["head_sha"]) == expected, "SOURCE_CHANGED_DURING_VERIFY")
-    value = {"version": 1, "release_type": "HOTFIX_0045", "repository": REPO,
-             "release_sha": APP_SHA, "build_run_id": build_run_id, "build_attempt": 1,
+    require(source(acceptance_pr, run["head_sha"], profile=profile) == expected, "SOURCE_CHANGED_DURING_VERIFY")
+    value = {"version": pinned.version, **pinned.identity,
+             "release_type": "HOTFIX_0045", "repository": REPO,
+             "release_sha": pinned.app_sha, "build_run_id": build_run_id, "build_attempt": 1,
              "build_workflow_sha": run["head_sha"], "alembic_head": SCHEMA,
              "frontend_api_url": ops.API_URL, "source": expected, "images": images,
              "policy_gate": "LOCAL_VERIFY_APPROVED_REQUIRED"}
+    validate_profile_binding(value, profile)
     save_new(output, value)
     return value
 
@@ -396,7 +452,8 @@ def approval_history(run: dict[str, Any]) -> None:
 
 
 def verify_approved(approval_run_id: int, output: Path,
-                    cosign: str = "cosign") -> dict[str, Any]:
+                    cosign: str = "cosign", *, profile: str = LEGACY_PROFILE) -> dict[str, Any]:
+    pinned = get_profile(profile)
     # Administration reads belong only to local verification, not Actions jobs.
     production_policy()
     maintenance_policy()
@@ -424,12 +481,13 @@ def verify_approved(approval_run_id: int, output: Path,
         value = receipt["release"]
         require(type(value) is dict and type(value.get("source")) is dict, "INVALID_MANIFEST")
         rebuilt = prepare(positive(value.get("build_run_id")),
-                          positive(value["source"].get("acceptance_pr")), root / "rebuilt.json", cosign)
+                          positive(value["source"].get("acceptance_pr")), root / "rebuilt.json", cosign, profile=profile)
         require(same_json(value, rebuilt), "APPROVED_MANIFEST_CHANGED")
     approval_history(run)
     production_policy()
     maintenance_policy()
-    result = {"version": 1, "result_type": "VERIFIED_HOTFIX_0045_RELEASE", "app_sha": APP_SHA,
+    result = {"version": pinned.version, **pinned.identity,
+              "result_type": "VERIFIED_HOTFIX_0045_RELEASE", "app_sha": pinned.app_sha,
               "expected_source_release": BASELINE, "schema": SCHEMA,
               "approval_run_id": approval_run_id, "approval_workflow_sha": run["head_sha"],
               "release": rebuilt, "approval_receipt_sha256": sha256(files["hotfix-release.json"]),
@@ -460,14 +518,16 @@ def main(argv: list[str] | None = None) -> int:
     approved.add_argument("--approval-run", type=int, required=True)
     approved.add_argument("--output", type=Path, required=True)
     approved.add_argument("--cosign", default="cosign")
+    for command in (gate, build, approved):
+        command.add_argument("--profile", choices=tuple(PROFILES), default=LEGACY_PROFILE)
     args = parser.parse_args(argv)
     try:
         if args.action == "source":
-            save_new(args.output, current_source(args.acceptance_pr))
+            save_new(args.output, current_source(args.acceptance_pr, profile=args.profile))
         elif args.action == "prepare":
-            prepare(args.build_run, args.acceptance_pr, args.output, args.cosign)
+            prepare(args.build_run, args.acceptance_pr, args.output, args.cosign, profile=args.profile)
         else:
-            verify_approved(args.approval_run, args.output, args.cosign)
+            verify_approved(args.approval_run, args.output, args.cosign, profile=args.profile)
     except Exception as error:
         code = str(error) if isinstance(error, ops.ReleaseError) else "HOTFIX0045_INVALID_EVIDENCE"
         print(code if re.fullmatch(r"[A-Z0-9_]+", code) else "HOTFIX0045_INVALID_EVIDENCE")
