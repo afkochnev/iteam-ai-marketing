@@ -1,0 +1,201 @@
+{
+  "status": "PASS_INDEPENDENT_PRE_RUN_REVIEW",
+  "reviewed_at_utc": "2026-12-04T09:48:04.910813+00:00",
+  "reviewer_task": "inventory_review",
+  "scope": "PHASE_B_FIRST_READONLY_INVENTORY_SLICE_AND_DISPOSABLE_LAB_PREPARATION",
+  "base_sha": "de99638731b3c08339f2375eaaee425ce3c07b02",
+  "source_sha": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "source_tree": "353275eb75d4e070d95eb4ca35cd875971c7893b",
+  "working_tree_clean": true,
+  "source_digest": "fae6a66a3e0b05d8b2ff2a095bd676ce326d5c289c5256b72670509db20ce77e",
+  "source_files_verified": 717,
+  "original_and_frozen_source_hashes_match": true,
+  "lab_plan_sha256": "d2e06d9263dc4c178db5f2a834903ed0ff766802a09316ea3da319e098711b49",
+  "lab_plan_status": "PREPARED_NOT_EXECUTED",
+  "operational_or_login_values_copied": false,
+  "reviewed_changed_files": [
+    {
+      "path": "backend/app/api/website_content.py",
+      "sha256": "32832a9b7b00b719be1d041e179f189888e93d6aa695f8992402dbf33db04537",
+      "bytes": 6192
+    },
+    {
+      "path": "backend/app/schemas/publication.py",
+      "sha256": "689b0ff80f0a4b84a38dfa776d075e9f2908d6dc9242b5cd2995b779b0b2a82a",
+      "bytes": 6534
+    },
+    {
+      "path": "backend/app/schemas/website_inventory.py",
+      "sha256": "aca569b9172edc1b47bec378750c1b9b700b37830202f9e3b818465c3d4e85ae",
+      "bytes": 2282
+    },
+    {
+      "path": "backend/app/services/website_inventory_projection.py",
+      "sha256": "edac80080a55e6d60920a7541c0f639297820177c68b509a7968a54df6664522",
+      "bytes": 9514
+    },
+    {
+      "path": "backend/app/services/website_inventory_service.py",
+      "sha256": "8dda7262e5bab5ba5115b857f0bd7f6c460a8f217ffd7000090b8c1c1fc86f61",
+      "bytes": 14697
+    },
+    {
+      "path": "backend/app/services/wordpress_page_placement.py",
+      "sha256": "dae329153d9809f683bb9d87332ea5d25d33420a49c7f1bebdce2ef2ee1073a5",
+      "bytes": 5693
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_login_contract.py",
+      "sha256": "24d29497d3510a85c11845bf1d52bd244e26089eebe89c90b912aa45299f57de",
+      "bytes": 1398
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_postgres.py",
+      "sha256": "c912b9e479aac439f9416bac3bbd16158ff62966b064bd4fc7ea9e64e4e16ff2",
+      "bytes": 5308
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_projection.py",
+      "sha256": "8cc43cf8e00cf21d15b3464de64a27109db68e6dc72156b76b7a199dd4f4ffbe",
+      "bytes": 7607
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_review_regressions.py",
+      "sha256": "df21c9166216b68ce06c760e3aa542943c792e37281e4f4095ae7da23061c035",
+      "bytes": 12048
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_seed_guard.py",
+      "sha256": "f29bc2990158a2916f49ecdb33600cc052f5c329070984076b32f978f8edeb7a",
+      "bytes": 5258
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_service.py",
+      "sha256": "c401ae5d3a188674cfa8e052359002a10f42257d78e402b5e9549a26135c77cc",
+      "bytes": 9430
+    },
+    {
+      "path": "backend/app/tests/website_inventory_fixtures.py",
+      "sha256": "eb83a0f528275ec5588feb917c6df5ead2945f9192504d4fddfa4358fa1dcbf7",
+      "bytes": 4177
+    },
+    {
+      "path": "docs/website-content-manager-phase-b-inventory-lab.md",
+      "sha256": "4cf6cbb23c3c2bb0a6524ef1205815444eed355ef47bbb1f950425dcf42ed2fa",
+      "bytes": 6578
+    },
+    {
+      "path": "docs/website-content-manager-phase-b-inventory.md",
+      "sha256": "4b59004f4805525f48fba6f2f328ccb94006c0d90d6f1535b63fdd18017dbb23",
+      "bytes": 7539
+    },
+    {
+      "path": "e2e/specs/website-inventory.spec.mjs",
+      "sha256": "106400f4f7376457d7567b58efdd3baf9f89d73ca1c9fbdbf29c65e24a5dce28",
+      "bytes": 9911
+    },
+    {
+      "path": "frontend/app/campaigns/[id]/studio/page.tsx",
+      "sha256": "4ea70dc4512c99ac8fbd7d47751e00179d041ece138b44b5a594117c7e65528f",
+      "bytes": 572
+    },
+    {
+      "path": "frontend/components/studio/website-inventory.tsx",
+      "sha256": "76dd0cd14a75a3cd2bfb4b4f46c65100cb1520be9e57aed2ee4d2782a580947c",
+      "bytes": 6328
+    },
+    {
+      "path": "frontend/lib/website-inventory.ts",
+      "sha256": "fa3c72b5a57ef9bc3584eabd981849cbfe5acc631116b71f60394fb5748a737a",
+      "bytes": 4669
+    },
+    {
+      "path": "frontend/tests/website-inventory.test.tsx",
+      "sha256": "699edc505d38961365f7acfcf03135031cf42390f4a312bda980703a01f4fb76",
+      "bytes": 7435
+    },
+    {
+      "path": "scripts/acceptance/Dockerfile.wcm-inventory-test",
+      "sha256": "4c4555c2fb09cceb726d794162ad03f3a67689446a20810d4933b3d33697f03c",
+      "bytes": 501
+    },
+    {
+      "path": "scripts/acceptance/prepare_wcm_inventory_lab.py",
+      "sha256": "26c0ea107400c379dbf8d552cacbe5210f215c3d16a34116c81b02d3b18264ad",
+      "bytes": 11593
+    },
+    {
+      "path": "scripts/acceptance/seed_wcm_inventory_browser.py",
+      "sha256": "122fe9326a47eb3e487012d1837ae3e73badae55953d1a7e75ebe64eca8c3655",
+      "bytes": 5575
+    }
+  ],
+  "code_review": {
+    "open_blockers": [],
+    "resolved_findings": [
+      "Exact target binds URL and author hash",
+      "Receipt-context material keys prevent cross-target overwrite",
+      "Catalog merge requires the exact configured server target",
+      "Raw source limits survive invalid-row filtering",
+      "Malformed catalog and frozen capability data fail closed",
+      "Source approval reviewer/time drift is disclosed",
+      "Seeder rejects URL options, wrong nonce scope, credentials and automation",
+      "Actual synthetic email passes normal login and user response schemas",
+      "Browser requires source manifest digest and checks actual API build SHA"
+    ],
+    "read_path": "CurrentSnapshotUser and ReadSnapshotSession share repeatable-read/read-only PostgreSQL session",
+    "authority": "Update/restore remain false; existing worker mutation gates unchanged",
+    "source_honesty": "Legacy mappings remain UNVERIFIED; remote bodies and HTTP link reachability remain NOT_OBSERVED; inventory is always partial; web metrics NOT_IMPLEMENTED"
+  },
+  "executed_independent_checks": {
+    "host_pytest_no_conftest": {
+      "passed": 33,
+      "failed": 0,
+      "postgresql_connections": 0,
+      "scope": "pure projection, mocked service, independent provenance regressions, pre-engine seed fences and login schemas"
+    },
+    "frontend_inventory_vitest": {
+      "passed": 6,
+      "failed": 0,
+      "api": "mocked unit adapter only"
+    },
+    "review_owned_test_files_ruff": "PASS",
+    "git_diff_check": "PASS",
+    "frozen_seeder_guard_with_plan_environment": "PASS_WITHOUT_ENGINE_IMPORT_OR_NETWORK"
+  },
+  "lab_preparation_review": {
+    "docker_context": "desktop-linux",
+    "all_command_arrays_select_exact_context": true,
+    "postgres_redis_pins_match_parent_required_full_image_ids": true,
+    "network_requires_internal": true,
+    "postgres_redis_ports_not_published": true,
+    "new_postgres_tmpfs_and_nonpersistent_redis": true,
+    "exact_captured_ids_and_nonce_labels_required_before_exec": true,
+    "no_working_private_mounts_or_docker_socket_or_named_volume_reuse": true,
+    "owned_service_containers_and_network_retained_on_pass_or_failure": true,
+    "operational_plan_and_login_values_excluded_from_public_pr_evidence": true
+  },
+  "not_executed": {
+    "postgresql_integration_tests": true,
+    "redis_lab": true,
+    "browser_playwright": true,
+    "actual_docker_image_or_container_inspection": true
+  },
+  "required_before_pr_acceptance": [
+    "Root executes exact reviewed source lab with recorded image/network/container identities",
+    "Real PostgreSQL and HTTP/RBAC tests pass",
+    "Playwright actual API normal-login test passes and screenshot is inspected",
+    "Seed/post-UI business fingerprints match exactly",
+    "Final independent review of source-bound runtime artifacts"
+  ],
+  "reviewer_activity": {
+    "docker_calls": 0,
+    "browser_launches": 0,
+    "live_api_calls": 0,
+    "cms_http_calls": 0,
+    "model_calls": 0,
+    "production_writes": 0,
+    "private_files_read": 0
+  },
+  "limitation": "This receipt is a static/pre-run review with actual offline tests. It does not claim PostgreSQL, Redis, browser or production acceptance PASS."
+}

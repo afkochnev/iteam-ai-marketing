@@ -5,7 +5,12 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
-from app.api.dependencies import CurrentUser, SessionDependency
+from app.api.dependencies import (
+    CurrentSnapshotUser,
+    CurrentUser,
+    ReadSnapshotSession,
+    SessionDependency,
+)
 from app.core.config import settings
 from app.models.website_content import WebsitePreparation, WebsiteSiteSnapshot
 from app.schemas.website_content import (
@@ -15,9 +20,19 @@ from app.schemas.website_content import (
     WebsitePreparationRebind,
     WebsitePreparationResponse,
 )
+from app.schemas.website_inventory import WebsiteInventoryResponse
+from app.services.website_inventory_service import WebsiteInventoryService
 from app.services.website_preparation_service import WebsitePreparationService
 
 router = APIRouter(tags=["website-content-manager"])
+
+
+@router.get("/campaigns/{campaign_id}/website-inventory", response_model=WebsiteInventoryResponse)
+async def read_website_inventory(
+    campaign_id: UUID, user: CurrentSnapshotUser, session: ReadSnapshotSession
+) -> dict[str, Any]:
+    """One read-only PostgreSQL snapshot; no live catalog/model/CMS I/O."""
+    return await WebsiteInventoryService(session).read(user.id, campaign_id)
 
 
 @router.get("/website-preparations/{preparation_id}/preview", response_class=HTMLResponse)

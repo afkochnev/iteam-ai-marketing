@@ -1,0 +1,62 @@
+{
+  "status": "PASS_ROOT_INDEPENDENT_B1_HARNESS_CODE_REVIEW_AND_PRODUCT_EQUIVALENCE",
+  "observed_utc": "2026-12-04T10:43:16.713178+00:00",
+  "reviewer": "Root independent of acceptance_phaseb author",
+  "baseline_sha": "4fc7acb9f7b292a2a993bf52fda0a560bbf721b7",
+  "files": [
+    {
+      "path": ".github/workflows/browser-e2e.yml",
+      "sha256": "52f8bca7037b0e4b295632ed9c698ae82cce3274a6c7f44e5dc4eae979762b99"
+    },
+    {
+      "path": "backend/app/tests/test_website_inventory_harness_compatibility.py",
+      "sha256": "2aabe5a11596096f22ef92e3843c3510e9f1f05eee80939e535ffa49bc1cc383"
+    },
+    {
+      "path": "e2e/package.json",
+      "sha256": "1b1eb901f1f2263ac2844f1642fa1a660b067e7d853c533049c1ee717c134bc2"
+    },
+    {
+      "path": "e2e/specs/website-inventory.spec.mjs",
+      "sha256": "6aaa59b8fd0444733c075fdad9714ceeff1d8e5ff82fb6d637fd2cd54465545f"
+    },
+    {
+      "path": "e2e/unit/inventory-optin.test.mjs",
+      "sha256": "a1d54202da8abfda93ddcdb360cef8196785952c52b1ae77118b75eb5a712a78"
+    },
+    {
+      "path": "scripts/acceptance/Dockerfile.wcm-inventory-test",
+      "sha256": "08eacaf2bbc5c75c67777f9824461353b25596542a8ccc8fc62f8160d82c2b72"
+    },
+    {
+      "path": "scripts/acceptance/inventory_loopback_proxy.py",
+      "sha256": "310f8e53a6a98343e40119625d6367cd0ebe75b738d35432af10e313a0563cde"
+    },
+    {
+      "path": "scripts/acceptance/prepare_wcm_inventory_lab.py",
+      "sha256": "4dc16ee856a1a99a9619c3ada7918ffae2b61fddf5756f80dd0ef5c4e994ed6d"
+    },
+    {
+      "path": "scripts/acceptance/seed_wcm_inventory_browser.py",
+      "sha256": "05b2b458d8117f4136def7e1c0c83c4c4377f5ee02e2bcb9168b7e935076f1bb"
+    }
+  ],
+  "runtime_product_files_verified": 457,
+  "runtime_product_changes": [],
+  "new_runtime_product_files": [],
+  "accepted_product_evidence_sha256": "c357693001a36f326bf941687a80a6cedbe622bfc4373a2aa8342e615e11f584",
+  "product_equivalence_sha256": "a232ea826646f0f94cb61e99a89b44cab921f74d8302a62efb383a0f09a4cc62",
+  "reviewed_controls": [
+    "Dedicated inventory opt-in skips unrelated shared Browser CI; explicit invalid scope fails before Chromium without URL-value leakage",
+    "Fixed exact nonce/name/image/source/internal network/no-mount proxy; closed path/method/size/login budget; Docker-exec argv and JSON stdin only; headers in RAM",
+    "PYTHONPATH supplied by test image and prepared runtime; absolute script regression exercises actual import lookup",
+    "All public-table names originate from scoped catalog and are quoted; only counts/hashes exported; repeatable-read/read-only post-seed snapshot",
+    "Explicit optional private IPv4 subnet validated and recorded; no automatic create/retry or overlap claim; Root must perform overlap proof",
+    "CI includes actual SDK skip/fail-closed regressions; no product dependency/runtime code changes",
+    "Old review brief retained; changed prepare helper after v1 was rejected by the hash gate and separately reviewed under v2"
+  ],
+  "author_validation_reported": null,
+  "final_head": "PENDING_HARNESS_DOCS_EVIDENCE_COMMIT_AND_EXACT_GIT_EQUIVALENCE",
+  "working_calls": 0,
+  "merge_authorized": false
+}
