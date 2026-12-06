@@ -16,12 +16,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from hotfix_0045_profiles import BASELINE, LEGACY_PROFILE, PROFILES, SCHEMA, get_profile
 from hotfix_0045_release import verify_approved
 
 REPOSITORY = "afkochnev/iteam-ai-marketing"
-APPLICATION_SHA = "e8b5517ec75cfa059f638f3ee2dadaed361d16c4"
-SOURCE_SHA = "b17f629fcb3d354b2c41ef137db4a434ddfec90f"
-SCHEMA = "20261203_0045"
+APPLICATION_SHA = get_profile(LEGACY_PROFILE).app_sha
+SOURCE_SHA = BASELINE
 BINDING_FILENAME = "hotfix-0045-binding-candidate.json"
 VERIFIED_RESULT_FILENAME = "binding-verifier-result.json"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -42,6 +42,20 @@ class BindingPreparationError(RuntimeError):
 def require(value: object, code: str) -> None:
     if not value:
         raise BindingPreparationError(code)
+
+
+def _selected_profile(name: str):
+    require(type(name) is str and name in PROFILES, "HOTFIX_BINDING_PROFILE_INVALID")
+    return get_profile(name)
+
+
+def _profile_identity(value: Any, selected: Any) -> None:
+    identity = selected.identity
+    require(type(value) is dict and type(value.get("version")) is int
+            and value["version"] == selected.version
+            and set(value).intersection({"profile", "profile_sha256"}) == set(identity)
+            and all(value[key] == expected for key, expected in identity.items()),
+            "HOTFIX_BINDING_PROFILE_MISMATCH")
 
 
 def sha256(data: bytes) -> str:
@@ -78,13 +92,15 @@ def _proof_bytes(directory: Path, filename: str) -> bytes:
     return path.read_bytes()
 
 
-def _validated_images(verified: dict[str, Any], approval_run_id: int) -> dict[str, str]:
-    require(type(verified) is dict and set(verified) == VERIFIED_FIELDS,
+def _validated_images(verified: dict[str, Any], approval_run_id: int, *,
+                      profile: str = LEGACY_PROFILE) -> dict[str, str]:
+    selected = _selected_profile(profile)
+    require(type(verified) is dict and set(verified) == VERIFIED_FIELDS | set(selected.identity),
             "HOTFIX_BINDING_VERIFIED_RESULT_INVALID")
-    require(type(verified["version"]) is int and verified["version"] == 1
-            and verified["result_type"] == "VERIFIED_HOTFIX_0045_RELEASE",
+    _profile_identity(verified, selected)
+    require(verified["result_type"] == "VERIFIED_HOTFIX_0045_RELEASE",
             "HOTFIX_BINDING_VERIFIED_RESULT_INVALID")
-    require(verified["app_sha"] == APPLICATION_SHA
+    require(verified["app_sha"] == selected.app_sha
             and verified["expected_source_release"] == SOURCE_SHA
             and verified["schema"] == SCHEMA, "HOTFIX_BINDING_SOURCE_MISMATCH")
     require(type(verified["approval_run_id"]) is int
@@ -93,12 +109,19 @@ def _validated_images(verified: dict[str, Any], approval_run_id: int) -> dict[st
     require(verified["activation_authorized"] is False, "HOTFIX_BINDING_AUTHORITY_FORBIDDEN")
     control = verified["approval_workflow_sha"]
     require(isinstance(control, str) and SHA.fullmatch(control)
-            and control != APPLICATION_SHA, "HOTFIX_BINDING_CONTROL_IDENTITY_INVALID")
+            and control != selected.app_sha, "HOTFIX_BINDING_CONTROL_IDENTITY_INVALID")
     receipt_hash = verified["approval_receipt_sha256"]
     require(isinstance(receipt_hash, str) and SHA256.fullmatch(receipt_hash),
             "HOTFIX_BINDING_RECEIPT_HASH_INVALID")
     release = verified["release"]
     require(type(release) is dict, "HOTFIX_BINDING_MANIFEST_INVALID")
+    _profile_identity(release, selected)
+    if profile != LEGACY_PROFILE:
+        require(release.get("release_sha") == selected.app_sha,
+                "HOTFIX_BINDING_SOURCE_MISMATCH")
+        _profile_identity(release.get("source"), selected)
+        require(release["source"].get("app_sha") == selected.app_sha,
+                "HOTFIX_BINDING_SOURCE_MISMATCH")
     images = release.get("images")
     require(type(images) is dict and set(images) == {"backend", "frontend"},
             "HOTFIX_BINDING_BOTH_COMPONENTS_REQUIRED")
@@ -109,7 +132,8 @@ def _validated_images(verified: dict[str, Any], approval_run_id: int) -> dict[st
     return dict(images)
 
 
-def prepare_binding(approval_run_id: int, output: Path, cosign: str = "cosign") -> dict[str, Any]:
+def prepare_binding(approval_run_id: int, output: Path, cosign: str = "cosign", *,
+                    profile: str = LEGACY_PROFILE) -> dict[str, Any]:
     """Reverify signed evidence, then write a non-installable candidate directory.
 
     Partial evidence is retained on failure. Reusing an output directory is
@@ -117,10 +141,14 @@ def prepare_binding(approval_run_id: int, output: Path, cosign: str = "cosign") 
     """
     require(type(approval_run_id) is int and approval_run_id > 0,
             "HOTFIX_BINDING_APPROVAL_RUN_INVALID")
+    selected = _selected_profile(profile)
     directory = _new_output(output)
     verification = directory / "verified-approval"
-    verified = verify_approved(approval_run_id, verification, cosign)
-    images = _validated_images(verified, approval_run_id)
+    if profile == LEGACY_PROFILE:
+        verified = verify_approved(approval_run_id, verification, cosign)
+    else:
+        verified = verify_approved(approval_run_id, verification, cosign, profile=profile)
+    images = _validated_images(verified, approval_run_id, profile=profile)
     receipt_bytes = _proof_bytes(verification, "hotfix-release.json")
     require(sha256(receipt_bytes) == verified["approval_receipt_sha256"],
             "HOTFIX_BINDING_RECEIPT_BYTES_CHANGED")
@@ -139,12 +167,13 @@ def prepare_binding(approval_run_id: int, output: Path, cosign: str = "cosign") 
     with (directory / VERIFIED_RESULT_FILENAME).open("xb") as stream:
         stream.write(verified_bytes)
     candidate: dict[str, Any] = {
-        "version": 1,
+        "version": selected.version,
+        **selected.identity,
         "binding_type": "HOTFIX_0045_WINDOWS_BINDING_REVIEW",
         "status": "PREPARED_FOR_REVIEW_NOT_ADMITTED",
         "repository": REPOSITORY,
         "expected_source_release_sha": SOURCE_SHA,
-        "target_application_sha": APPLICATION_SHA,
+        "target_application_sha": selected.app_sha,
         "source_schema": SCHEMA,
         "target_schema": SCHEMA,
         "schema_migration_required": False,
@@ -162,7 +191,7 @@ def prepare_binding(approval_run_id: int, output: Path, cosign: str = "cosign") 
         "components": {name: {"subject_ref": reference}
                        for name, reference in images.items()},
         "required_frontend_runtime_metadata": {
-            "BUILD_SHA": APPLICATION_SHA, "NEXT_PUBLIC_BUILD_SHA": APPLICATION_SHA,
+            "BUILD_SHA": selected.app_sha, "NEXT_PUBLIC_BUILD_SHA": selected.app_sha,
         },
         "compatibility": {
             "legacy_exact_b17_windows_binding_accepted": False,
@@ -191,9 +220,10 @@ def main(argv: list[str] | None = None) -> int:
     prepare.add_argument("--approval-run", type=int, required=True)
     prepare.add_argument("--output", type=Path, required=True)
     prepare.add_argument("--cosign", default="cosign")
+    prepare.add_argument("--profile", choices=tuple(PROFILES), default=LEGACY_PROFILE)
     args = parser.parse_args(argv)
     try:
-        result = prepare_binding(args.approval_run, args.output, args.cosign)
+        result = prepare_binding(args.approval_run, args.output, args.cosign, profile=args.profile)
         print(json.dumps({"status": result["status"], "output": str(args.output),
                           "admission_authorized": False, "working_changes": 0}))
         return 0

@@ -22,6 +22,14 @@ on:
         description: Merged maintenance acceptance PR required only for hotfix_0045
         required: false
         type: string
+      release_profile:
+        description: Fixed 0045 application profile
+        required: true
+        type: choice
+        default: cta-e8-v1
+        options:
+          - cta-e8-v1
+          - cta-diag-0515-v2
 permissions:
   contents: read
   actions: read
@@ -142,6 +150,7 @@ jobs:
           BUILD_RUN: ${{ inputs.build_run_id }}
           ACCEPTANCE_PR: ${{ inputs.acceptance_pr }}
           EXPECTED_SOURCE: ${{ inputs.expected_current_release_sha }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
           RELEASE_OUTPUT: ${{ github.workspace }}/hotfix-release-prepared.json
           REVIEW_OUTPUT: ${{ github.workspace }}/hotfix-review.json
         run: |
@@ -150,16 +159,19 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$EXPECTED_SOURCE" = b17f629fcb3d354b2c41ef137db4a434ddfec90f
-          python3 scripts/hotfix_0045_release.py prepare --build-run "$BUILD_RUN" --acceptance-pr "$ACCEPTANCE_PR" --output "$RELEASE_OUTPUT"
+          python3 scripts/hotfix_0045_release.py prepare --build-run "$BUILD_RUN" --acceptance-pr "$ACCEPTANCE_PR" --profile "$RELEASE_PROFILE" --output "$RELEASE_OUTPUT"
           python3 - <<'PYCODE'
-          import json, os
+          import json, os, sys
           from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from hotfix_0045_release import validate_profile_binding
           release = json.loads(Path(os.environ['RELEASE_OUTPUT']).read_text())
-          if (release['release_type'] != 'HOTFIX_0045'
-              or release['release_sha'] != 'e8b5517ec75cfa059f638f3ee2dadaed361d16c4'
-              or release['source']['baseline_sha'] != os.environ['EXPECTED_SOURCE']
-              or release['policy_gate'] != 'LOCAL_VERIFY_APPROVED_REQUIRED'):
-              raise SystemExit('HOTFIX_REVIEW_MISMATCH')
+          try:
+              validate_profile_binding(release, os.environ['RELEASE_PROFILE'])
+              if release['source']['baseline_sha'] != os.environ['EXPECTED_SOURCE']:
+                  raise ValueError('HOTFIX_REVIEW_MISMATCH')
+          except Exception:
+              raise SystemExit('HOTFIX_REVIEW_MISMATCH') from None
           Path(os.environ['REVIEW_OUTPUT']).write_text(json.dumps({
               'expected_source_release': os.environ['EXPECTED_SOURCE'],
               'release': release,
@@ -206,34 +218,30 @@ jobs:
       - name: Bind approved receipt to the exact reviewed bytes
         env:
           REVIEW_SHA256: ${{ needs.hotfix-prepare.outputs.review_sha256 }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
           python3 - <<'PYCODE'
-          import hashlib, json, os
+          import hashlib, json, os, sys
           from pathlib import Path
+          sys.path.insert(0, str(Path('control/scripts').resolve()))
+          from hotfix_0045_profiles import BASELINE
+          from hotfix_0045_release import validate_profile_binding
           raw = (Path(os.environ['RUNNER_TEMP']) / 'hotfix-0045-review' / 'hotfix-review.json').read_bytes()
           if hashlib.sha256(raw).hexdigest() != os.environ['REVIEW_SHA256']:
               raise SystemExit('HOTFIX_REVIEW_BYTES_CHANGED')
           reviewed = json.loads(raw)
-          release = reviewed['release']
-          if (set(reviewed) != {'expected_source_release', 'release'}
-              or reviewed['expected_source_release'] != 'b17f629fcb3d354b2c41ef137db4a434ddfec90f'
-              or release['release_type'] != 'HOTFIX_0045'
-              or release['release_sha'] != 'e8b5517ec75cfa059f638f3ee2dadaed361d16c4'
-              or release['alembic_head'] != '20261203_0045'
-              or release['source']['tree'] != '030b8d5f3f244cf88b05b1478e7d60db85419225'
-              or release['source']['app_sha'] != release['release_sha']
-              or release['source']['baseline_sha'] != reviewed['expected_source_release']
-              or release['source']['schema'] != release['alembic_head']
-              or release['source']['ci_run_id'] != 47565120289
-              or release['source']['ci_run_number'] != 893
-              or release['source']['control_workflow_sha'] != release['build_workflow_sha']
-              or release['build_attempt'] != 1
-              or release['policy_gate'] != 'LOCAL_VERIFY_APPROVED_REQUIRED'):
-              raise SystemExit('HOTFIX_APPROVAL_RECEIPT_MISMATCH')
+          try:
+              if (set(reviewed) != {'expected_source_release', 'release'}
+                  or reviewed['expected_source_release'] != BASELINE):
+                  raise ValueError('HOTFIX_APPROVAL_RECEIPT_MISMATCH')
+              release = reviewed['release']
+              validate_profile_binding(release, os.environ['RELEASE_PROFILE'])
+          except Exception:
+              raise SystemExit('HOTFIX_APPROVAL_RECEIPT_MISMATCH') from None
           Path('hotfix-release.json').write_text(json.dumps({
               'approval_run_id': int(os.environ['GITHUB_RUN_ID']),
               'approval_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),

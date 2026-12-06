@@ -10,6 +10,14 @@ on:
         description: Merged maintenance acceptance PR for the fixed 0045 CTA release
         required: true
         type: string
+      release_profile:
+        description: Fixed 0045 application profile
+        required: true
+        type: choice
+        default: cta-e8-v1
+        options:
+          - cta-e8-v1
+          - cta-diag-0515-v2
 permissions:
   contents: read
 concurrency:
@@ -94,6 +102,9 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+    outputs:
+      app_sha: ${{ steps.verified_profile.outputs.app_sha }}
+      app_tree: ${{ steps.verified_profile.outputs.app_tree }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -102,20 +113,49 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Verify fixed maintenance source
+        id: verified_profile
         working-directory: control
         env:
           GH_TOKEN: ${{ github.token }}
           ACCEPTANCE_PR: ${{ inputs.acceptance_pr }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
           SOURCE_OUTPUT: ${{ github.workspace }}/hotfix-source.json
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 scripts/hotfix_0045_release.py source --acceptance-pr "$ACCEPTANCE_PR" --output "$SOURCE_OUTPUT"
+          python3 scripts/hotfix_0045_release.py source --acceptance-pr "$ACCEPTANCE_PR" --profile "$RELEASE_PROFILE" --output "$SOURCE_OUTPUT"
+          python3 - <<'PYCODE'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from hotfix_0045_profiles import BASELINE, REPO, SCHEMA, get_profile
+          pinned = get_profile(os.environ['RELEASE_PROFILE'])
+          source = json.loads(Path(os.environ['SOURCE_OUTPUT']).read_text())
+          if (type(source.get('version')) is not int or source['version'] != pinned.version
+              or {key: source[key] for key in ('profile', 'profile_sha256') if key in source} != pinned.identity
+              or source.get('kind') != 'HOTFIX_0045_SOURCE'
+              or source.get('repository') != REPO
+              or source.get('app_sha') != pinned.app_sha
+              or source.get('tree') != pinned.app_tree
+              or source.get('baseline_sha') != BASELINE
+              or source.get('schema') != SCHEMA
+              or type(source.get('ci_run_id')) is not int or source['ci_run_id'] != pinned.ci_run
+              or type(source.get('ci_run_number')) is not int or source['ci_run_number'] != pinned.ci_number
+              or source.get('control_workflow_sha') != os.environ['GITHUB_SHA']
+              or (pinned.version == 1 and any(
+                  key in source for key in ('app_parent_sha', 'acceptance_base_sha')))
+              or (pinned.version == 2 and (
+                  source.get('app_parent_sha') != pinned.app_parent
+                  or source.get('acceptance_base_sha') != pinned.acceptance_base))):
+              raise SystemExit('HOTFIX_SOURCE_BINDING_MISMATCH')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+              stream.write('app_sha=' + pinned.app_sha + '\napp_tree=' + pinned.app_tree + '\n')
+          PYCODE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hotfix-0045-source-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          name: hotfix-0045-source-${{ steps.verified_profile.outputs.app_sha }}
           path: hotfix-source.json
           if-no-files-found: error
   hotfix-images:
@@ -140,29 +180,46 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: hotfix-0045-source-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          name: hotfix-0045-source-${{ needs.hotfix-source.outputs.app_sha }}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          ref: ${{ needs.hotfix-source.outputs.app_sha }}
           path: source
           persist-credentials: false
       - name: Bind exact application source and trusted workflow
+        env:
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          SOURCE_SHA: ${{ needs.hotfix-source.outputs.app_sha }}
+          SOURCE_TREE: ${{ needs.hotfix-source.outputs.app_tree }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git -C control rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C source rev-parse HEAD)" = e8b5517ec75cfa059f638f3ee2dadaed361d16c4
-          test "$(git -C source rev-parse HEAD^{tree})" = 030b8d5f3f244cf88b05b1478e7d60db85419225
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C source rev-parse HEAD^{tree})" = "$SOURCE_TREE"
           python3 - <<'PYCODE'
-          import json, os
+          import json, os, sys
           from pathlib import Path
+          sys.path.insert(0, str(Path('control/scripts').resolve()))
+          from hotfix_0045_profiles import BASELINE, REPO, SCHEMA, get_profile
+          pinned = get_profile(os.environ['RELEASE_PROFILE'])
           source = json.loads(Path('hotfix-source.json').read_text())
-          if (source['app_sha'] != 'e8b5517ec75cfa059f638f3ee2dadaed361d16c4'
-              or source['tree'] != '030b8d5f3f244cf88b05b1478e7d60db85419225'
-              or source['baseline_sha'] != 'b17f629fcb3d354b2c41ef137db4a434ddfec90f'
-              or source['schema'] != '20261203_0045'
-              or source['control_workflow_sha'] != os.environ['GITHUB_SHA']):
+          if (os.environ['SOURCE_SHA'] != pinned.app_sha or os.environ['SOURCE_TREE'] != pinned.app_tree
+              or type(source.get('version')) is not int or source['version'] != pinned.version
+              or {key: source[key] for key in ('profile', 'profile_sha256') if key in source} != pinned.identity
+              or source.get('kind') != 'HOTFIX_0045_SOURCE'
+              or source.get('repository') != REPO
+              or source.get('app_sha') != pinned.app_sha or source.get('tree') != pinned.app_tree
+              or source.get('baseline_sha') != BASELINE or source.get('schema') != SCHEMA
+              or type(source.get('ci_run_id')) is not int or source['ci_run_id'] != pinned.ci_run
+              or type(source.get('ci_run_number')) is not int or source['ci_run_number'] != pinned.ci_number
+              or source.get('control_workflow_sha') != os.environ['GITHUB_SHA']
+              or (pinned.version == 1 and any(
+                  key in source for key in ('app_parent_sha', 'acceptance_base_sha')))
+              or (pinned.version == 2 and (
+                  source.get('app_parent_sha') != pinned.app_parent
+                  or source.get('acceptance_base_sha') != pinned.acceptance_base))):
               raise SystemExit('HOTFIX_SOURCE_BINDING_MISMATCH')
           PYCODE
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130
@@ -179,12 +236,12 @@ jobs:
           context: source/${{ matrix.component }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}-${{ matrix.component }}:sha-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          tags: ghcr.io/${{ github.repository }}-${{ matrix.component }}:sha-${{ needs.hotfix-source.outputs.app_sha }}
           labels: |
-            org.opencontainers.image.revision=e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+            org.opencontainers.image.revision=${{ needs.hotfix-source.outputs.app_sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           build-args: |
-            BUILD_SHA=e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+            BUILD_SHA=${{ needs.hotfix-source.outputs.app_sha }}
             NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
           provenance: mode=max
           sbom: true
@@ -194,18 +251,38 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
           IMAGE: ghcr.io/${{ github.repository }}-${{ matrix.component }}
           COMPONENT: ${{ matrix.component }}
+          RELEASE_PROFILE: ${{ inputs.release_profile }}
+          SOURCE_SHA: ${{ needs.hotfix-source.outputs.app_sha }}
+          SOURCE_TREE: ${{ needs.hotfix-source.outputs.app_tree }}
         run: |
           set -euo pipefail
           cosign sign --yes "$IMAGE@$DIGEST"
           python3 - <<'PYCODE'
-          import json, os, re
+          import json, os, re, sys
           from pathlib import Path
+          sys.path.insert(0, str(Path('control/scripts').resolve()))
+          from hotfix_0045_profiles import BASELINE, REPO, SCHEMA, get_profile
+          pinned = get_profile(os.environ['RELEASE_PROFILE'])
           component = os.environ['COMPONENT']
           digest = os.environ['DIGEST']
           source = json.loads(Path('hotfix-source.json').read_text())
           if (component not in {'backend', 'frontend'}
               or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
-              or source['control_workflow_sha'] != os.environ['GITHUB_SHA']
+              or os.environ['SOURCE_SHA'] != pinned.app_sha or os.environ['SOURCE_TREE'] != pinned.app_tree
+              or type(source.get('version')) is not int or source['version'] != pinned.version
+              or {key: source[key] for key in ('profile', 'profile_sha256') if key in source} != pinned.identity
+              or source.get('kind') != 'HOTFIX_0045_SOURCE'
+              or source.get('repository') != REPO
+              or source.get('app_sha') != pinned.app_sha or source.get('tree') != pinned.app_tree
+              or source.get('baseline_sha') != BASELINE or source.get('schema') != SCHEMA
+              or type(source.get('ci_run_id')) is not int or source['ci_run_id'] != pinned.ci_run
+              or type(source.get('ci_run_number')) is not int or source['ci_run_number'] != pinned.ci_number
+              or source.get('control_workflow_sha') != os.environ['GITHUB_SHA']
+              or (pinned.version == 1 and any(
+                  key in source for key in ('app_parent_sha', 'acceptance_base_sha')))
+              or (pinned.version == 2 and (
+                  source.get('app_parent_sha') != pinned.app_parent
+                  or source.get('acceptance_base_sha') != pinned.acceptance_base))
               or os.environ['GITHUB_RUN_ATTEMPT'] != '1'):
               raise SystemExit('HOTFIX_BUILD_RECORD_MISMATCH')
           Path('hotfix-release-' + component + '.json').write_text(json.dumps({
@@ -221,6 +298,6 @@ jobs:
           PYCODE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hotfix-0045-release-${{ matrix.component }}-e8b5517ec75cfa059f638f3ee2dadaed361d16c4
+          name: hotfix-0045-release-${{ matrix.component }}-${{ needs.hotfix-source.outputs.app_sha }}
           path: hotfix-release-${{ matrix.component }}.json
           if-no-files-found: error
