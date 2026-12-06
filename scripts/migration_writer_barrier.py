@@ -9,11 +9,13 @@ unresponsive observer makes historical barrier continuity unknowable.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
 import socket
 import subprocess
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -80,6 +82,47 @@ def _valid_time(value: Any) -> bool:
         return parsed.year > 1970 and parsed.utcoffset() is not None
     except ValueError:
         return False
+
+
+def _probe_clock_ns() -> int | None:
+    try:
+        value = time.perf_counter_ns()
+        return value if type(value) is int else None
+    except BaseException:
+        return None
+
+
+def _probe_diagnostic(phase: str, ordinal: int, host: str, connected: bool | None,
+                      started: int | None) -> None:
+    """Best-effort closed-schema observation; never include probe destinations."""
+    try:
+        family, safe_class = "nonliteral", "nonliteral"
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            family = "ipv4" if address.version == 4 else "ipv6"
+            safe_class = next((name for name, match in (
+                ("unspecified", address.is_unspecified), ("loopback", address.is_loopback),
+                ("link_local", address.is_link_local), ("multicast", address.is_multicast),
+                ("private", address.is_private), ("global", address.is_global),
+            ) if match), "other")
+        finished = _probe_clock_ns()
+        elapsed = ((finished - started) // 1_000_000
+                   if started is not None and finished is not None and finished >= started else None)
+        record = {
+            "event": "writer_barrier_host_probe", "version": 1,
+            "phase": phase if type(phase) is str and phase in {"baseline", "fenced"} else "unknown",
+            "probe_ordinal": ordinal if type(ordinal) is int and ordinal > 0 else None,
+            "address_family": family, "safe_class": safe_class,
+            "connected": connected if type(connected) is bool else None, "elapsed_ms": elapsed,
+        }
+        sys.stderr.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
+        sys.stderr.flush()
+    except BaseException:
+        # Diagnostics must not change a successful result or mask a probe exception.
+        pass
 
 
 class EventAudit:
@@ -272,6 +315,19 @@ class WriterBarrier:
         except OSError:
             return False
 
+    def _observed_connects(self, phase: str, ordinal: int, probe: tuple[str, int]) -> bool:
+        started = _probe_clock_ns()
+        connected = None
+        try:
+            result = self._connects(*probe)
+            connected = result if type(result) is bool else None
+            return result
+        finally:
+            try:
+                _probe_diagnostic(phase, ordinal, probe[0], connected, started)
+            except BaseException:
+                pass
+
     def capture(self) -> dict[str, Any]:
         self._phase_is("new")
         configured = json.loads(self.runtime.compose("config", "--format", "json"))
@@ -347,7 +403,9 @@ class WriterBarrier:
         if not self._host_probes:
             self._host_probes = [(item["IPAddress"], 5432) for item in networks.values() if item.get("IPAddress")]
         self._host_probes = sorted(set(self._host_probes))
-        ops.require(self._host_probes and all(self._connects(*probe) for probe in self._host_probes),
+        ops.require(self._host_probes and all(
+            self._observed_connects("baseline", ordinal, probe)
+            for ordinal, probe in enumerate(self._host_probes, 1)),
                     "WRITER_BARRIER_HOST_PROBE_FAILED")
         self._namespace_members()
         self.safe_baseline = {
@@ -493,7 +551,8 @@ class WriterBarrier:
         ops.require(all(not line.split() or line.split()[0] == "lo" for line in routes[1:]),
                     "WRITER_BARRIER_DATABASE_NOT_FENCED")
         self._namespace_members()
-        ops.require(all(not self._connects(*probe) for probe in self._host_probes),
+        ops.require(all(not self._observed_connects("fenced", ordinal, probe)
+                        for ordinal, probe in enumerate(self._host_probes, 1)),
                     "WRITER_BARRIER_HOST_PROBE_FAILED")
         return current
 

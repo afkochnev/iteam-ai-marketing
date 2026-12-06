@@ -12,6 +12,7 @@ import copy
 import json
 import os
 import secrets
+import sys
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -64,6 +65,45 @@ def failure_code(error: BaseException, action: str) -> str:
         "restore_source_configuration": "MIGRATION_SOURCE_RESTORE_FAILED",
         "containment": "MIGRATION_CONTAINMENT_FAILED",
     }.get(action, "UNEXPECTED_MIGRATION_APPLY_ERROR")
+
+
+def _failure_diagnostic(
+    *, primary_action: str, primary_error_code: str,
+    recovery_last_action: str, recovery_error_code: str | None,
+    containment_result: str, operation_status: str,
+) -> None:
+    """Best-effort stderr only: fixed vocabulary, never runtime identifiers."""
+    try:
+        safe_status = operation_status if type(operation_status) is str and operation_status in {
+            "ROLLED_BACK_PRE_ACTIVATION", "OPERATOR_RECOVERY_REQUIRED",
+        } else "UNKNOWN"
+        diagnostic = {
+            "event": "migration_apply_failure",
+            "version": 1,
+            "primary_action": primary_action
+            if type(primary_action) is str and primary_action in ACTION_PHASES else "unknown",
+            "primary_error_code": primary_error_code
+            if type(primary_error_code) is str and primary_error_code in FAILURE_CODES
+            else "UNEXPECTED_MIGRATION_APPLY_ERROR",
+            "recovery_last_action": recovery_last_action
+            if type(recovery_last_action) is str and recovery_last_action in {
+                "containment", "downgrade", "source_checks", "restore_source_configuration",
+            } else "unknown",
+            "recovery_error_code": None if recovery_error_code is None else (
+                recovery_error_code
+                if type(recovery_error_code) is str and recovery_error_code in FAILURE_CODES
+                else "UNEXPECTED_MIGRATION_APPLY_ERROR"
+            ),
+            "containment_result": containment_result
+            if type(containment_result) is str and containment_result in {"returned", "raised"}
+            else "unknown",
+            "operation_status": safe_status,
+            "writer_boundary": "PROVEN_CLOSED"
+            if safe_status == "ROLLED_BACK_PRE_ACTIVATION" else "UNKNOWN",
+        }
+        print(json.dumps(diagnostic, sort_keys=True), file=sys.stderr, flush=True)
+    except BaseException:
+        pass  # Diagnostics must not replace the original failure or block recovery.
 
 
 def barrier_evidence(value: Any) -> dict[str, Any]:
@@ -228,6 +268,7 @@ def execute(runtime: Runtime, journal: Journal, *, progress=None) -> dict[str, A
             "business_sha256": baseline["sha256"], "automatic_retry": False,
         }
     except BaseException as error:
+        primary_action = action
         original = failure_code(error, action)
         recovery_error = None
         journal_usable = True
@@ -237,6 +278,7 @@ def execute(runtime: Runtime, journal: Journal, *, progress=None) -> dict[str, A
             journal_usable = False
         # Even when state durability is unknown, containment is permitted; schema
         # recovery is not. No live database backup is ever restored here.
+        recovery_last_action = "containment"
         try:
             if journal_usable:
                 perform("containment", runtime.contain, lambda _: {
@@ -247,7 +289,9 @@ def execute(runtime: Runtime, journal: Journal, *, progress=None) -> dict[str, A
                 })
             else:
                 runtime.contain()
+            containment_result = "returned"
         except BaseException as containment_error:
+            containment_result = "raised"
             recovery_error = failure_code(containment_error, "containment")
             journal_usable = False
         outcome = "OPERATOR_RECOVERY_REQUIRED"
@@ -288,6 +332,7 @@ def execute(runtime: Runtime, journal: Journal, *, progress=None) -> dict[str, A
                 outcome = "ROLLED_BACK_PRE_ACTIVATION"
             except BaseException as recovery:
                 recovery_error = failure_code(recovery, action)
+            recovery_last_action = action
         if outcome == "OPERATOR_RECOVERY_REQUIRED":
             try:
                 if journal.has_pending:
@@ -295,6 +340,11 @@ def execute(runtime: Runtime, journal: Journal, *, progress=None) -> dict[str, A
                 journal.finish(outcome, original, recovery_error)
             except BaseException:
                 pass  # The existing pending intent/consumed marker blocks replay.
+        _failure_diagnostic(
+            primary_action=primary_action, primary_error_code=original,
+            recovery_last_action=recovery_last_action, recovery_error_code=recovery_error,
+            containment_result=containment_result, operation_status=outcome,
+        )
         raise ApplyFailure({
             "status": outcome, "operation_id": journal.data["operation_id"],
             "error_code": original, "recovery_error_code": recovery_error,
