@@ -37,6 +37,24 @@ MAX_BYTES = 4 * 1024 * 1024
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
+# Query the applicable rule through the exact ref, never a guessed rule/pattern
+# search. The explicit empty connection is evidence; REST omission is not.
+MAINTENANCE_BYPASS_QUERY = """query Verify0045MaintenanceBypass($owner: String!, $name: String!, $ref: String!) {
+  viewer { __typename login databaseId }
+  repository(owner: $owner, name: $name) {
+    id databaseId nameWithOwner viewerPermission owner { __typename login }
+    ref(qualifiedName: $ref) {
+      name prefix target { __typename oid }
+      branchProtectionRule {
+        id databaseId pattern isAdminEnforced
+        bypassPullRequestAllowances(first: 100) {
+          totalCount nodes { id } pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+}"""
+
 
 def require(value: Any, code: str) -> None:
     ops.require(value, "HOTFIX0045_" + code)
@@ -259,6 +277,75 @@ def current_source(acceptance_pr: int, *, profile: str = LEGACY_PROFILE) -> dict
     return source(acceptance_pr, info["head_sha"], profile=profile)
 
 
+def maintenance_pr_bypass_evidence() -> None:
+    """Require fresh, complete official evidence when REST omits allowances.
+
+    This is read-only and uses normal gh authentication. No error, missing field
+    or partial connection can be interpreted as an empty actor list.
+    """
+    code = "MAINTENANCE_PR_BYPASS_EVIDENCE_INVALID"
+
+    def read(endpoint: str, *parameters: str) -> Any:
+        raw = ops.command(["gh", "api", "--hostname", "github.com", endpoint, *parameters])
+        require(type(raw) is str, code)
+        return parse(raw.encode("utf-8"))
+
+    def obj(value: Any, fields: set[str]) -> dict[str, Any]:
+        require(type(value) is dict and set(value) == fields, code)
+        return value
+
+    def head(value: Any) -> str:
+        require(type(value) is dict and value.get("name") == MAINTENANCE
+                and value.get("protected") is True and type(value.get("commit")) is dict, code)
+        result = value["commit"].get("sha")
+        require(type(result) is str and SHA.fullmatch(result), code)
+        return result
+
+    home = read("repos/" + REPO)
+    require(type(home) is dict and home.get("full_name") == REPO
+            and type(home.get("id")) is int and home["id"] > 0
+            and type(home.get("node_id")) is str and bool(home["node_id"])
+            and type(home.get("permissions")) is dict
+            and home["permissions"].get("admin") is True, code)
+    owner = home.get("owner")
+    require(type(owner) is dict and owner.get("type") == "User" and owner.get("login") == OWNER
+            and type(owner.get("id")) is int and owner["id"] == OWNER_ID, code)
+    endpoint = "repos/" + REPO + "/branches/" + quote(MAINTENANCE, safe="")
+    expected_head = head(read(endpoint))
+    repo_owner, repo_name = REPO.split("/", 1)
+    proof = read("graphql", "-f", "query=" + MAINTENANCE_BYPASS_QUERY,
+                 "-f", "owner=" + repo_owner, "-f", "name=" + repo_name,
+                 "-f", "ref=refs/heads/" + MAINTENANCE)
+    require(type(proof) is dict and set(proof) in ({"data"}, {"data", "errors"}), code)
+    if "errors" in proof:
+        require(type(proof["errors"]) is list and not proof["errors"], code)
+    data = obj(proof["data"], {"viewer", "repository"})
+    viewer = obj(data["viewer"], {"__typename", "login", "databaseId"})
+    require(viewer["__typename"] == "User" and viewer["login"] == OWNER
+            and type(viewer["databaseId"]) is int and viewer["databaseId"] == OWNER_ID, code)
+    repo = obj(data["repository"], {"id", "databaseId", "nameWithOwner", "viewerPermission", "owner", "ref"})
+    require(repo["id"] == home["node_id"] and type(repo["databaseId"]) is int
+            and repo["databaseId"] == home["id"] and repo["nameWithOwner"] == REPO
+            and repo["viewerPermission"] == "ADMIN", code)
+    graph_owner = obj(repo["owner"], {"__typename", "login"})
+    require(graph_owner == {"__typename": "User", "login": OWNER}, code)
+    ref = obj(repo["ref"], {"name", "prefix", "target", "branchProtectionRule"})
+    require(ref["name"] == MAINTENANCE and ref["prefix"] == "refs/heads/", code)
+    target = obj(ref["target"], {"__typename", "oid"})
+    require(target == {"__typename": "Commit", "oid": expected_head}, code)
+    rule = obj(ref["branchProtectionRule"],
+               {"id", "databaseId", "pattern", "isAdminEnforced", "bypassPullRequestAllowances"})
+    require(type(rule["id"]) is str and bool(rule["id"].strip())
+            and type(rule["databaseId"]) is int and rule["databaseId"] > 0
+            and rule["pattern"] == MAINTENANCE and rule["isAdminEnforced"] is True, code)
+    actors = obj(rule["bypassPullRequestAllowances"], {"totalCount", "nodes", "pageInfo"})
+    require(type(actors["totalCount"]) is int and actors["totalCount"] == 0
+            and type(actors["nodes"]) is list and not actors["nodes"], code)
+    page = obj(actors["pageInfo"], {"hasNextPage", "endCursor"})
+    require(page["hasNextPage"] is False and page["endCursor"] is None, code)
+    require(head(read(endpoint)) == expected_head, code)
+
+
 def maintenance_policy() -> None:
     value = ops.gh("branches/" + quote(MAINTENANCE, safe="") + "/protection")
     require(type(value) is dict, "MAINTENANCE_POLICY_MISSING")
@@ -275,8 +362,11 @@ def maintenance_policy() -> None:
             and reviews["required_approving_review_count"] == 0
             and reviews.get("dismiss_stale_reviews") is True,
             "MAINTENANCE_PR_POLICY_MISSING")
-    require(reviews.get("bypass_pull_request_allowances") == {"users": [], "teams": [], "apps": []},
-            "MAINTENANCE_PR_BYPASS")
+    if "bypass_pull_request_allowances" in reviews:
+        require(reviews["bypass_pull_request_allowances"] == {"users": [], "teams": [], "apps": []},
+                "MAINTENANCE_PR_BYPASS")
+    else:
+        maintenance_pr_bypass_evidence()
 
 
 def production_policy() -> None:
